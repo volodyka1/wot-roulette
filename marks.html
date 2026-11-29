@@ -7,157 +7,170 @@
 <title>Отметки на стволе</title>
 <link rel="icon" href="data:,">
 <!--
-  «Отметки на стволе» в моде WotStat «Виджеты»: игрок и танк — из игры (только приём). Свёрстано в 380 px.
+  «Отметки на стволе» v2 в моде WotStat «Виджеты»: игрок и танк — из игры (только приём). Свёрстано в 380 px, растёт с шириной окна.
+  Вид: силуэт танка строго бортом сверху (чёрный, контур и свечение цветом итога), цифры — в панели под ним. Красный — минус, золото — плюс или в ноль.
+  ?look=compact (по умолчанию) | glass | minimal; ?chart=full — график всегда раскрыт.
   ?demo=loop|hangar|queue|battle|edge|mark|ended|after|result|nodata|first|max|low|dead|offmode|replay|offline
-  &tank=hacker|stk2|e100|is4|strv|ms1|<nation:Tag> &still=<мс> &speed=<x>; ?test=1 — без связи, window.mkMsg(obj).
-  Мод шлёт игре каждый кадр: в покое — ни анимаций, ни записей в DOM; только конечные твины ≤ 1,1 с.
+  (loop и demo=1 — 3 круга, потом покой на итоге; незнакомое имя — тихий кадр «ангар»; демо — только для браузера, не для мода)
+  &tank=hacker|stk2|e100|is4|strv|ms1|<nation:Tag> &still=<мс> &speed=<x> &bg=1 (тёмный фон для снимков); ?test=1 — без связи, window.mkMsg(obj).
+  Мод шлёт игре каждый кадр: в покое — ни анимаций, ни записей в DOM; только конечные твины ≤ 1,1 с. CSS-анимаций и переходов нет.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:ital,wght@0,700;0,800;0,900;1,700;1,800;1,900&display=swap" rel="stylesheet">
 <style>
-:root{--text:#f3f3f8;--muted:#8d8da3;--dim:#5c5c70;
-  --a1:#f5a524;--a2:#ffd66b;--grad:linear-gradient(100deg,#e8970f 0%,#ffd66b 100%);--on-gold:#1f1504;
-  --grad-tab:linear-gradient(100deg,#d48a10 0%,#ffcf5c 100%);
-  --ok:#2ee59d;--ok2:#14b877;--fail:#ff3d5a;--fail2:#c0163a;--amb:#fff0c2;--amb2:#ffd66b;
-  --dn:linear-gradient(100deg,#9b1230,#e0294a);
-  --fd:Montserrat,Inter,system-ui,sans-serif;--fu:Inter,system-ui,sans-serif;
-  --mk-w:380px;--mk-pl:20px;--mk-pr:18px;--mk-cut:14px;
-  --mk-card:radial-gradient(70% 55% at 18% 0%,rgba(245,165,36,.14),transparent 70%),radial-gradient(60% 50% at 100% 100%,rgba(255,214,107,.05),transparent 70%),linear-gradient(180deg,rgba(31,28,33,.965),rgba(12,11,14,.965));
-  --mk-big:linear-gradient(100deg,#fff 0%,#fff1cc 38%,#ffc23d 100%);
-  --mk-big-max:linear-gradient(100deg,#fff 0%,#c9ffe9 45%,#2ee59d 100%);
-  --mk-label:#f4c35e;--mk-body:#c9cad8;--mk-note:#a9abbd;--mk-src:#7d8095;
-  --mk-assist:#bdf3ff;--mk-up:#2ee59d;--mk-down:#ff5c7a;
-  --mk-fill:linear-gradient(90deg,#6e3f06,#e8970f 45%,#ffd66b);--mk-fill-ok:linear-gradient(90deg,#0f8a5b,#2ee59d);
-  --mk-zone-plus:rgba(46,229,157,.10);--mk-zone-mark:rgba(255,236,180,.10);--ts:0 1px 3px rgba(0,0,0,.85)}
+:root{--fd:Montserrat,Inter,system-ui,sans-serif;--fu:Inter,system-ui,sans-serif}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:transparent!important;overflow:hidden}
-body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:var(--text);-webkit-font-smoothing:antialiased}
+html.bg,html.bg body{background:#101317!important}
+body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5;-webkit-font-smoothing:antialiased}
 #mk{width:380px}
 #mk,#mk *{animation:none!important;transition:none!important} /* движение — только твины на JS */
-#mkHint{margin:4px 14px 2px 22px;padding:6px 10px;border-radius:3px;background:rgba(12,12,18,.92);box-shadow:inset 0 0 0 1px rgba(245,165,36,.45);font:700 12px/1.3 var(--fu);color:var(--mk-label)}
-#mkHint[hidden],.mk [hidden]{display:none!important}
-/* оболочка как «Эфир» */
-.mk{--edge:rgba(255,255,255,.16);--eglow:none;position:relative;width:380px;isolation:isolate;color:var(--text);font:14px/1.45 var(--fu);text-align:left}
-.mk .sh{position:absolute;left:14px;right:14px;top:12px;bottom:-8px;z-index:-3;background:rgba(0,0,0,.55);filter:blur(14px)}
-.mk .bgp{position:absolute;inset:0;z-index:-2;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);background:var(--mk-card)}
-.mk::before{content:"";position:absolute;left:14px;right:0;top:0;height:3px;z-index:1;background:var(--grad);box-shadow:0 0 12px rgba(245,165,36,.6),0 0 3px rgba(255,214,107,.9)}
-.mk::after{content:"";position:absolute;left:0;right:14px;bottom:0;height:3px;z-index:5;background:var(--edge);box-shadow:var(--eglow)}
-.mk.s-ok{--edge:linear-gradient(90deg,var(--ok2),var(--ok));--eglow:0 0 12px rgba(46,229,157,.7)}
-.mk.s-bt{--edge:linear-gradient(90deg,#a8650e,#f5a524)}
-.mk .hl{position:absolute;inset:0;z-index:7;opacity:0;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);box-shadow:inset 0 0 0 2px var(--hlc,#ffd66b),inset 0 0 54px var(--hlg,rgba(245,165,36,.5))}
-.mk.s-ok .hl{--hlc:var(--ok);--hlg:rgba(46,229,157,.45)}
-.mk .hbox,.mk .fxbox{position:absolute;inset:0;pointer-events:none}
-.mk .hbox{z-index:2}.mk .fxbox{z-index:9}
-.mk .hero{position:absolute;z-index:2}
-.mk .hero canvas,.mk .hero svg{position:absolute;left:0;top:0;overflow:visible}
-.mk .hero .ring .hot,.mk .hero .ring .fl,.mk .hero .ring .gl,.mk .chart .lq{transform-box:fill-box;transform-origin:center}
-.mk .lbl{display:flex;align-items:center;gap:8px;height:14px;font:800 italic 11px/1 var(--fd);letter-spacing:.17em;color:var(--mk-label);text-shadow:var(--ts);text-transform:uppercase;white-space:nowrap}
-.mk .lbl::before{content:"";flex:0 0 18px;height:3px;background:var(--grad);transform:skewX(-30deg)}
-/* вкладка-статус */
-.mk .tabs{position:absolute;left:22px;bottom:100%;margin-bottom:-2px;z-index:6;display:flex;gap:6px;max-width:280px}
-.mk .chipst{display:inline-flex;align-items:center;height:21px;padding:0 10px;border-radius:3px;transform:skewX(-12deg);font:900 italic 11px/1 var(--fd);letter-spacing:.08em;white-space:nowrap}
-.mk .chipst.brand{background:var(--grad-tab);color:var(--on-gold);box-shadow:0 3px 14px rgba(245,165,36,.35)}
-.mk .chipst.bt{background:var(--grad);color:var(--on-gold);box-shadow:0 3px 12px rgba(245,165,36,.35)}
-.mk .chipst.ok{background:linear-gradient(100deg,var(--ok2),var(--ok));color:#03150c}
-.mk .chipst.dn{background:var(--dn);color:#fff}
-.mk .chipst.mut{background:linear-gradient(100deg,#2b2c38,#3d3f4f);color:#c9cad8;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
-.mk .chipst.wait{background:rgba(245,165,36,.14);color:#ffd27a;box-shadow:inset 0 0 0 1px rgba(245,165,36,.5)}
-.mk .stamp{position:absolute;z-index:8;display:inline-flex;align-items:center;padding:7px 12px;border-radius:4px;transform:skewX(-14deg) rotate(-4deg);font:900 italic 15px/1 var(--fd);letter-spacing:.02em;white-space:nowrap;background:linear-gradient(100deg,var(--ok2),var(--ok));color:#03150c;box-shadow:0 6px 18px rgba(46,229,157,.45)}
-.mk .stamp>span{display:inline-flex;align-items:center;gap:6px;transform:skewX(14deg)}
-.mk .tabs .stamp{position:relative;padding:5px 11px;font-size:12px}
-/* ангар */
-.mk .hg-top{position:relative}
-.mk .hg-top .l{position:absolute;left:20px;top:17px;z-index:3;width:226px}
-.mk .nm{display:flex;align-items:center;gap:6px;min-width:0;height:20px}
-.mk .tier{display:inline-flex;align-items:center;flex:0 0 auto;height:20px;padding:0 8px;border-radius:3px;transform:skewX(-12deg);background:var(--grad);color:var(--on-gold);font:900 italic 12px/1 var(--fd);letter-spacing:.03em;box-shadow:0 0 14px rgba(245,165,36,.35)}
-.mk .cls{display:inline-flex;align-items:center;flex:0 0 auto;height:20px;padding:0 6px;border-radius:3px;border:1px solid var(--cc,#aaa);background:var(--ccs,rgba(255,255,255,.08));color:var(--cc,#ddd);font:800 11px/1 var(--fu);letter-spacing:.06em}
-.c-lt{--cc:#3ddc84;--ccs:rgba(61,220,132,.14)}.c-st{--cc:#ffcf3f;--ccs:rgba(255,207,63,.14)}.c-tt{--cc:#ff6150;--ccs:rgba(255,97,80,.14)}.c-pt{--cc:#4aa8ff;--ccs:rgba(74,168,255,.14)}.c-spg{--cc:#c18cff;--ccs:rgba(193,140,255,.14)}
-.mk .name{min-width:0;padding-right:3px;margin-left:2px;font:900 italic 19px/1.08 var(--fd);letter-spacing:-.015em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px rgba(0,0,0,.75)}
-.mk .big{display:flex;align-items:baseline;font:900 italic 48px/.92 var(--fd);letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.mk .hg-top .big{margin-top:13px}
-.mk .big b{font-weight:inherit;background:var(--mk-big);background-clip:text;color:transparent;padding-right:4px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.55))}
-.mk .big i{font-style:normal;font-size:26px;letter-spacing:0;color:#ffc23d;text-shadow:0 2px 8px rgba(0,0,0,.6)}
-.mk .big .ap{margin-right:3px}
-.mk .big.max b{background:var(--mk-big-max);background-clip:text}
-.mk .big.max i{color:var(--ok)}
-.mk .big.none b{background:none;color:#4a4b5c;-webkit-text-fill-color:#4a4b5c;filter:none}.mk .big.none i{color:#4a4b5c}
-.mk .sub,.mk .sub2{font:600 12.5px/1.4 var(--fu);color:var(--mk-body);text-shadow:var(--ts);white-space:nowrap}
-.mk .sub2{margin-top:9px}.mk .sub{margin-top:12px;font-weight:700}
-.mk .sub b,.mk .sub2 b{color:#fff;font-weight:800}.mk .sub em,.mk .sub2 em{font-style:normal;color:var(--mk-label);font-weight:800}.mk .sub2 .g{color:var(--ok);font-weight:800}
-.mk .sec{position:relative;z-index:3;padding:0 18px 0 20px}
-.mk .sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}
-.mk .sec-h .tr{font:800 italic 12px/1 var(--fd);color:var(--mk-body);white-space:nowrap;font-variant-numeric:tabular-nums}
-.mk .sec-h .tr .g{color:var(--ok)}.mk .sec-h .tr .r{color:#ff7389}
-.mk svg.chart{display:block;margin-top:6px;overflow:visible}
-.mk .empty{margin-top:8px;padding:12px 14px;font:600 12.5px/1.4 var(--fu);color:var(--mk-note);background:rgba(255,255,255,.04);border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
-.mk .empty b{display:block;margin-bottom:3px;font:900 italic 14px/1.2 var(--fd);color:#fff}
-.mk .need{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
-.mk .need.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.mk .need:empty{display:none}
-.mk .tile{position:relative;padding:8px 10px 9px 12px;min-width:0}
-.mk .tile::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:4px;transform:skewX(-12deg);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
-.mk .tile.hot::before{background:linear-gradient(100deg,rgba(245,165,36,.2),rgba(255,214,107,.08));box-shadow:inset 0 0 0 1px rgba(255,214,107,.45)}
-.mk .tile small{display:block;font:800 italic 10.5px/1.15 var(--fd);letter-spacing:.06em;color:#9a9cb0;text-transform:uppercase;white-space:nowrap}
-.mk .tile small.sq{font-size:9.5px;letter-spacing:0} /* длинная подпись — плотнее */
-.mk .tile.hot small{color:var(--mk-label)}
-.mk .tile b{display:block;margin-top:5px;font:800 20px/1 var(--fu);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}
-.mk .src{margin:8px 0 0;padding-bottom:14px;font:600 10.5px/1.3 var(--fu);color:var(--mk-src);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mk .low{position:relative;z-index:3;padding:0 20px 16px}
+#mkHint{margin:6px 14px 2px;padding:6px 10px;border-radius:4px;background:rgba(18,18,22,.94);box-shadow:inset 0 0 0 1px rgba(237,191,96,.45);font:700 12px/1.3 var(--fu);color:#edbf60}
+#mkHint[hidden],.w [hidden]{display:none!important}
+/* карточка: 1cqw = 3,8 px при 380 px; цвет итога — переменные (их ставит JS-твин, не переход) */
+.w{--accent:rgb(237,191,96);--bright:rgb(255,240,189);--aura:rgba(237,180,77,.4);--faint:rgba(237,191,96,.094);--flash:rgba(237,191,96,.26);
+  position:relative;width:380px;container-type:inline-size;isolation:isolate;color:#f5f1e5;font:14px/1.45 var(--fu);text-align:left}
+.w .sh{position:absolute;left:6%;right:6%;top:30cqw;bottom:1cqw;z-index:-1;background:rgba(0,0,0,.42);filter:blur(14px)}
+/* силуэт: чёрный, контур и свечение — испечены на холсте; гусеницы растворяются в панели */
+.w .hero{position:relative;z-index:1;height:calc(34cqw + 12px);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 64%,rgba(0,0,0,.8) 74%,rgba(0,0,0,.25) 89%,transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 64%,rgba(0,0,0,.8) 74%,rgba(0,0,0,.25) 89%,transparent 100%)}
+.w.glass .hero,.w.minimal .hero{height:calc(40cqw + 12px)}
+.w .hero::before{content:"";position:absolute;inset:12% 3% 5%;background:radial-gradient(ellipse at 55% 65%,var(--aura),transparent 65%);opacity:.5}
+.w .hero::after{content:"";position:absolute;left:8%;right:8%;top:72%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 9px var(--aura);opacity:.25}
+.w.fb .hero{-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 80%,rgba(0,0,0,.45) 92%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 80%,rgba(0,0,0,.45) 92%,transparent 100%)}
+.w.dead .hero::before,.w.dim .hero::before{opacity:.12}.w.dead .hero::after,.w.dim .hero::after{opacity:.05}
+.w.nohero .hero{height:13cqw!important}.w.nohero .hero::before,.w.nohero .hero::after{display:none}
+.w .hz,.w .hin{position:absolute;inset:0}
+.w .hero canvas{position:absolute;display:block}
+.w .hero canvas.hot{opacity:0} /* «жар» полос: виден только во вспышке */
+/* панель: заходит на нижние гусеницы, широкий мягкий переход без рамки */
+.w .body{position:relative;z-index:5;margin-top:-11cqw;padding:13cqw 5.8cqw 5cqw;
+  background:linear-gradient(180deg,transparent 0,rgba(29,27,28,.2) 3cqw,rgba(29,27,28,.7) 9cqw,#1b191b 17cqw,#171719 100%)}
+.w .body::before{content:"";position:absolute;left:0;right:0;top:-5cqw;height:23cqw;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(29,27,28,.3) 35%,#1b191b 85%);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 70%,transparent)}
+.w.glass .body{border-radius:0 0 5cqw 5cqw;background:linear-gradient(180deg,transparent,rgba(37,39,43,.91) 18cqw,rgba(23,25,30,.96));box-shadow:0 15px 25px rgba(0,0,0,.13)}
+.w.compact .body{padding:12cqw 5.8cqw 5cqw;background:linear-gradient(180deg,transparent,#1a1d23 12cqw,#15181e);border-radius:0 0 2cqw 2cqw}
+.w.minimal .body{text-align:center;background:linear-gradient(180deg,transparent,#191a1b 17cqw,#191a1b);border-radius:0 0 3cqw 3cqw}
+.w .ribbon{position:absolute;top:7cqw;left:5.8cqw;z-index:7;padding:.7cqw 0;font:900 italic 2.35cqw/1 var(--fd);letter-spacing:.2cqw;color:var(--accent);white-space:nowrap}
+.w.compact .ribbon{top:6.4cqw}
+.w.glass .ribbon{font:600 2.35cqw/1 var(--fu);letter-spacing:.4cqw}
+.w.minimal .ribbon{left:0;right:0;text-align:center;font:600 2.3cqw/1 var(--fu);letter-spacing:.5cqw}
+/* танк: уровень, класс, имя */
+.w .vehicle{display:flex;gap:2cqw;align-items:center;min-width:0;height:5.6cqw}
+.w .tier{flex:0 0 auto;padding:.7cqw 1.8cqw;border-radius:.6cqw;transform:skew(-7deg);background:var(--accent);color:#211916;font:900 italic 3cqw/1 var(--fd)}
+.w .class{flex:0 0 auto;padding:.75cqw 1.3cqw;border-radius:.6cqw;border:1px solid var(--accent);color:var(--accent);font:700 2.7cqw/1 var(--fu)}
+.w .name{min-width:0;font:900 italic 4.4cqw/1.32 var(--fd);letter-spacing:-.15cqw;color:var(--bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:.6cqw}
+.w.glass .name{font-family:var(--fu);font-style:normal;font-weight:800;letter-spacing:-.05cqw}
+.w.minimal .vehicle{justify-content:center}.w.minimal .class{display:none}
+.w.minimal .name{font-family:var(--fu);font-style:normal;font-weight:600;letter-spacing:.1cqw}
+/* большой процент и дельта */
+.w .metric{display:flex;align-items:center;justify-content:space-between;margin-top:3.5cqw}
+.w .pct{display:flex;align-items:baseline;min-width:0;font:900 italic 17.5cqw/1 var(--fd);letter-spacing:-1cqw;color:var(--bright);white-space:nowrap;font-variant-numeric:tabular-nums;transform-origin:0 70%}
+.w .pct b{font-weight:inherit}
+.w .pct .u{font-size:.42em;letter-spacing:-.02em;margin-left:.06em}
+.w .pct .ap{font-style:normal;font-size:.45em;letter-spacing:0;margin-right:.08em;opacity:.85}
+.w .pct.none{color:#4a4b5c}
+.w.glass .pct{font-style:normal;font-size:17cqw;letter-spacing:-1.1cqw}
+.w.compact .pct{font-size:20cqw}
+.w.minimal .metric{display:block;margin-top:5cqw}
+.w.minimal .pct{justify-content:center;font-style:normal;font-size:23cqw;letter-spacing:-1.8cqw;transform-origin:50% 70%}
+.w .delta{flex:0 0 auto;margin-left:1cqw;padding-bottom:1cqw;align-self:end;text-align:right;transform-origin:100% 50%}
+.w .delta b{display:inline-block;padding:.6cqw 1.1cqw;border-radius:.8cqw;background:var(--faint);color:var(--accent);font:900 italic 4.4cqw/1 var(--fd);font-variant-numeric:tabular-nums;white-space:nowrap}
+.w .delta small{display:block;margin-top:1cqw;color:#8b8b94;font:500 2.5cqw/1.1 var(--fu);white-space:nowrap}
+.w.glass .delta b{padding:1cqw 1.5cqw;border-radius:2cqw;font-size:3.8cqw}
+.w.minimal .delta{margin:3cqw 0 0;text-align:center;transform-origin:50% 50%}
+.w.minimal .delta b{font:700 3.5cqw/1 var(--fu)}.w.minimal .delta small{display:inline;margin-left:2cqw}
+/* чип итога */
+.w .status{display:inline-flex;align-items:center;gap:1.5cqw;margin-top:3cqw;padding:1.4cqw 2cqw;border-radius:1cqw;background:var(--faint);color:var(--accent);
+  font:800 2.6cqw/1 var(--fu);letter-spacing:.08cqw;white-space:nowrap;transform-origin:0 50%}
+.w.minimal .status{transform-origin:50% 50%}
+.w .status i{font-style:normal;font-size:3.1cqw}
+.w .status.wait{background:transparent;color:var(--bright);box-shadow:inset 0 0 0 1px var(--accent)}
+.w .status.stamp{background:linear-gradient(100deg,#d59420,#ffda72);color:#231b0d;font:900 italic 2.8cqw/1 var(--fd);box-shadow:0 3px 14px rgba(245,165,36,.35)}
+.w .status.mut{background:rgba(255,255,255,.07);color:#c9c6cf}
+/* цель */
+.w .goal{margin:3cqw 0 4.5cqw;font:700 3.25cqw/1.6 var(--fu);color:#d1cdd0}
+.w .goal strong{display:block;color:#f6f3ec;font-weight:800}
+.w .goal strong b{color:inherit}
+.w .goal b{color:var(--bright);font-weight:800}
+.w .goal em,.w .goal .g{color:var(--accent);font-style:normal;font-weight:800}
+.w .goal .r{color:#f16b65;font-weight:800}
+.w.compact .goal,.w.minimal .goal{font-size:3cqw;margin:3cqw 0 3.6cqw}
+.w.bt .goal{font-size:3cqw;line-height:1.5;margin:3cqw 0 3.2cqw}
+.w .divider{height:1px;background:linear-gradient(90deg,var(--accent),rgba(255,255,255,.04));opacity:.35}
+/* график */
+.w .charthead{display:flex;justify-content:space-between;align-items:center;gap:3cqw;margin:4cqw 0 1.5cqw;font:800 italic 2.6cqw/1 var(--fu);letter-spacing:.1cqw;color:var(--accent);white-space:nowrap}
+.w .charthead .tr{letter-spacing:0;color:#9a98a2}
+.w svg.chart{display:block;width:100%;overflow:visible}
+.w .more{display:flex;justify-content:flex-end;margin-top:1.2cqw}
+.w.minimal .more{justify-content:center}
+.w .tg{pointer-events:auto;cursor:pointer;padding:1.1cqw 2.2cqw;border-radius:1cqw;background:var(--faint);color:var(--accent);font:800 2.3cqw/1 var(--fu);letter-spacing:.12cqw;text-transform:uppercase}
+.w .tbl{width:100%;margin-top:2.6cqw;border-collapse:collapse;font:600 2.65cqw/1.35 var(--fu);font-variant-numeric:tabular-nums;color:#cfcbd3}
+.w .tbl th{padding:0 0 1.3cqw;font:800 italic 2cqw/1 var(--fu);letter-spacing:.08cqw;color:#8d8a95;text-align:right;white-space:nowrap}
+.w .tbl td{padding:.8cqw 0;border-top:1px solid rgba(255,255,255,.06);text-align:right;white-space:nowrap}
+.w .tbl th:first-child,.w .tbl td:first-child{text-align:left}
+.w .tbl td:first-child{max-width:30cqw;overflow:hidden;text-overflow:ellipsis;color:#a9a6b0}
+.w .tbl .p{color:#edbf60;font-weight:800}.w .tbl .m{color:#f16b65;font-weight:800}.w .tbl .na{color:#5f5d68}
+/* плитки */
+.w .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6cqw;margin-top:3.5cqw}
+.w .stats.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.w .stats:empty{display:none}
+.w .stat{min-width:0;padding:2.3cqw 2cqw 2.8cqw;border-radius:1cqw;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.016);transform:skew(-6deg)}
+.w .stat>*{transform:skew(6deg)}
+.w .stat small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a4a1ad;font:800 italic 2.25cqw/1.5 var(--fu)} /* 1,5 — чтобы Й и Ё не срезало */
+.w .stat b{display:block;margin-top:1cqw;color:var(--bright);font:700 5.3cqw/1 var(--fu);letter-spacing:-.1cqw;font-variant-numeric:tabular-nums;white-space:nowrap}
+.w .stat.focus{border-color:var(--accent);background:var(--faint)}.w .stat.focus small{color:var(--accent)}
+.w.glass .stat{transform:none;border:0;border-radius:2cqw;background:rgba(255,255,255,.025)}.w.glass .stat>*{transform:none}
+.w.glass .stat.focus{background:var(--faint)}
+.w.minimal .stats{grid-template-columns:1fr 1fr}.w.minimal .stat:nth-child(3){display:none}
+.w.minimal .stat{transform:none;border:0;background:none;padding:3cqw 0}.w.minimal .stat>*{transform:none}.w.minimal .stat b{font-size:6cqw}
+.w.minimal .stat.focus{background:var(--faint);border-left:1px solid rgba(255,255,255,.07);border-radius:0}
+.w .foot{margin-top:3.3cqw;min-height:3.45cqw;color:#74727d;font:500 2.3cqw/1.5 var(--fu)}
+.w .foot .fp{display:block;color:#8d8a95}
 /* бой */
-.mk .bt-top{position:relative;height:122px}
-.mk .bt-top .l{position:absolute;left:20px;top:16px;width:170px;z-index:3}
-.mk .bt-top .big{margin-top:9px;font-size:40px}
-.mk .bt-top .big i{font-size:21px}
-.mk .big .bd{margin-left:8px;font:700 12.5px/1 var(--fu);letter-spacing:0;color:var(--mk-note);text-shadow:var(--ts)}
-.mk .row2{display:flex;align-items:center;gap:9px;margin-top:9px}
-.mk .dl{display:inline-flex;align-items:center;flex:0 0 auto;height:24px;padding:0 9px;border-radius:3px;transform:skewX(-12deg);font:900 italic 14px/1 var(--fd);font-variant-numeric:tabular-nums;white-space:nowrap}
-.mk .dl.up{background:linear-gradient(100deg,var(--ok2),var(--ok));color:#03150c;box-shadow:0 3px 12px rgba(46,229,157,.32)}
-.mk .dl.dn{background:var(--dn);color:#fff;box-shadow:0 3px 12px rgba(224,41,74,.3)}
-.mk .dl.zero{background:rgba(255,255,255,.12);color:#e6e6ef}
-.mk .dnote{font:700 12.5px/1 var(--fu);color:var(--mk-note);white-space:nowrap;text-shadow:var(--ts)}
-.mk .dmg{position:relative;z-index:3;display:flex;align-items:center;gap:9px;height:34px;padding:0 18px 0 20px}
-.mk .tag{display:inline-flex;align-items:center;flex:0 0 auto;height:19px;padding:0 7px;border-radius:2px;transform:skewX(-12deg);background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#d8d8e6;font:900 italic 10.5px/1 var(--fd);letter-spacing:.1em;white-space:nowrap}
-.mk .chipst>span,.mk .tier>span,.mk .dl>span,.mk .tag>span{transform:skewX(12deg)}
-.mk .num{display:inline-block;font:800 30px/1 var(--fu);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);transform-origin:0 70%}
-.mk .popslot{position:relative;flex:1 1 auto;align-self:stretch}
-.mk .pop{position:absolute;left:4px;top:50%;margin-top:-9px;opacity:0;font:900 italic 17px/1 var(--fd);color:#fff0c4;white-space:nowrap;text-shadow:0 0 12px rgba(245,165,36,.85),0 1px 2px #000}
-.mk .pop.as{color:var(--mk-assist);text-shadow:0 0 12px rgba(80,200,255,.8),0 1px 2px #000}
-.mk .trkw{position:relative;z-index:3;padding:8px 18px 0 20px}
-.mk .trk{position:relative;height:14px;clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.05))}
-.mk .trk .zn{position:absolute;top:0;bottom:0}
-.mk .trk .zn.plus{background:var(--mk-zone-plus)}.mk .trk .zn.mark{background:var(--mk-zone-mark)}
-.mk .trk .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--mk-fill) 0 0/342px 100% no-repeat}
-.mk .trk .fill.ok{background:var(--mk-fill-ok) 0 0/342px 100% no-repeat}
-.mk .trk .tip{position:absolute;right:0;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 8px #fff,0 0 14px var(--a2)}
-.mk .trk .gain{position:absolute;top:0;bottom:0;opacity:0;background:linear-gradient(90deg,rgba(255,255,255,.2),rgba(255,255,255,.95))}
-.mk .trk .shine{position:absolute;top:0;bottom:0;left:0;width:70px;opacity:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);transform:skewX(-20deg)}
-.mk .trk .nt{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:rgba(10,10,16,.9)}
-.mk .trk .nt.hot{width:3px;margin-left:-1.5px;background:var(--amb);box-shadow:0 0 6px rgba(255,214,107,.85)}
-.mk .nts{position:relative;height:24px}
-.mk .nts span{position:absolute;top:5px;transform:translateX(-50%);font:700 11.5px/1.25 var(--fu);color:var(--mk-note);white-space:nowrap;text-shadow:var(--ts)}
-.mk .nts span b{font:900 italic 12px/1.2 var(--fd);letter-spacing:.05em;color:#d8d8e6;text-transform:uppercase}
-.mk .nts span::before{content:"";position:absolute;left:50%;top:-6px;width:1px;height:5px;background:rgba(255,255,255,.35)}
-.mk .nts span.n{left:auto;right:0;transform:none;text-align:right}.mk .nts span.n::before{left:auto;right:0}
-.mk .nts span.n b{color:var(--amb)}.mk .nts span.ok b{color:var(--ok)}
-.mk .nts span.e.l{transform:translateX(calc(-100% + 4px))}.mk .nts span.e.l::before{left:auto;right:3px}
-.mk .foot{position:relative;z-index:3;min-height:16px;padding:2px 18px 13px 20px;font:600 12.5px/1.3 var(--fu);color:#b9bccb;text-shadow:var(--ts)}
-.mk .foot b{color:#fff;font-weight:800;font-variant-numeric:tabular-nums}
-.mk .foot .g{color:var(--ok);font-weight:800}.mk .foot .r{color:#ff7389;font-weight:800}
-.mk .foot .fp{display:block;margin-top:4px;font-size:11.5px;color:#8d8fa3}
-.mk .burst{position:absolute;left:0;top:0;width:0;height:0;z-index:9}
-.mk .burst i{position:absolute;left:-3px;top:-1.5px;width:9px;height:3px;border-radius:2px;opacity:0;background:#fff1cc;box-shadow:0 0 8px #f5a524}
-.mk .burst i.g{background:#fff;box-shadow:0 0 8px #fff0c2}
-.mk .burst b{position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:50%;border:2px solid #fff1cc;box-shadow:0 0 14px #f5a524;opacity:0}
-/* компактные */
-.mk .cmpb{position:relative;z-index:3;padding:18px 20px 19px}
-.mk .cmpb b{display:block;font:900 italic 18px/1.15 var(--fd);color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
-.mk .cmpb span{display:block;margin-top:6px;font:600 12.5px/1.35 var(--fu);color:var(--mk-note)}
+.w .damage{position:relative;display:flex;align-items:center;justify-content:space-between;margin:4cqw 0 2.5cqw}
+.w .damage>span{color:#a6a2aa;font:800 italic 2.7cqw/1 var(--fu);letter-spacing:.08cqw}
+.w .damage b{color:var(--accent);font:900 8.8cqw/1 var(--fu);letter-spacing:-.35cqw;font-variant-numeric:tabular-nums;transform-origin:100% 70%}
+.w.compact .damage{margin-top:4.5cqw}.w.compact .damage b{font-family:var(--fd);font-style:italic}
+.w .pops{position:absolute;right:0;top:-3.6cqw;width:0;height:0}
+.w .pop{position:absolute;right:0;top:0;opacity:0;color:var(--bright);font:900 italic 4.6cqw/1 var(--fd);white-space:nowrap;text-shadow:0 0 12px var(--aura),0 1px 2px #000}
+.w .pop.as{color:#bdf3ff;text-shadow:0 0 12px rgba(80,200,255,.8),0 1px 2px #000}
+.w .progress{position:relative;height:2.2cqw;margin:4cqw 0 3cqw;background:rgba(255,255,255,.05);transform:skewX(-18deg)}
+.w .progress .pin{position:absolute;inset:0;overflow:hidden}
+.w .progress .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent)}
+.w .progress .gain{position:absolute;top:0;bottom:0;opacity:0;background:var(--bright)}
+.w .progress .shine{position:absolute;left:0;top:0;bottom:0;width:12%;opacity:0;background:linear-gradient(90deg,transparent,rgba(255,248,220,.8),transparent)}
+.w .progress .tk{position:absolute;top:-.7cqw;width:2px;height:3.6cqw;margin-left:-1px;background:var(--bright)}
+.w .progress .tk.nd{background:var(--accent);box-shadow:0 0 6px var(--aura)}
+.w .ticks{display:flex;justify-content:space-between;gap:3cqw;color:#b4b1b6;font:600 2.7cqw/1.2 var(--fu);white-space:nowrap}
+.w .ticks b{color:var(--accent);font-weight:800}
+.w.minimal .ticks{justify-content:space-between}
+.w.bt .foot{margin-top:3cqw}
+.w.dead .pct{color:#a9a29d}
+/* компактные сообщения */
+.w .msg{margin-top:4cqw;padding:3.4cqw 4cqw;border-radius:1.5cqw;background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.w .msg b{display:block;color:var(--bright);font:900 italic 4.1cqw/1.2 var(--fd)}
+.w .msg span{display:block;margin-top:1.4cqw;color:#a9a6b0;font:600 3cqw/1.45 var(--fu)}
+.w .chw .msg{margin-top:1cqw}
+.w.minimal .msg{text-align:center}
+/* эффекты */
+.w .flash{position:absolute;inset:0;z-index:8;opacity:0;pointer-events:none;border-radius:inherit;background:radial-gradient(ellipse at 50% 42%,var(--flash),transparent 72%);box-shadow:inset 0 0 0 1.5px var(--accent);
+  -webkit-mask-image:linear-gradient(transparent 0,#000 13cqw);mask-image:linear-gradient(transparent 0,#000 13cqw)} /* сверху — без рамки: панель растворяет гусеницы */
+.w .award{position:absolute;left:0;right:0;top:-1.2cqw;z-index:10;opacity:0;text-align:center;color:#ffda75;font:900 italic 3.6cqw/1 var(--fd);letter-spacing:.05cqw;white-space:nowrap;text-shadow:0 0 12px rgba(245,165,36,.85),0 1px 2px #000}
+.w .fx{position:absolute;inset:0;z-index:9;pointer-events:none}
+.w .burst{position:absolute;width:0;height:0}
+.w .burst i{position:absolute;left:-3.5px;top:-1px;width:7px;height:2px;border-radius:1px;opacity:0;background:#ffd16a;box-shadow:0 0 6px #f5a524}
+.w .burst i.g{background:#fff;box-shadow:0 0 6px #fff0c2}
+.w .burst b{position:absolute;left:-17.5px;top:-17.5px;width:35px;height:35px;border-radius:50%;border:2px solid #f7cb6a;box-shadow:0 0 12px rgba(245,165,36,.6);opacity:0}
 </style>
 </head>
 <body>
 <main id="mk" aria-hidden="true"><div id="mkCard"></div><div id="mkHint" hidden></div></main>
-<script src="js/marks-moe.js?v=1"></script>
-<script src="js/marks-trace.js?v=11"></script>
+<script src="img/marks-v2/map.js?v=1"></script>
+<script src="js/marks-v2-moe.js?v=1"></script>
+<script src="js/marks-v2-trace.js?v=1"></script>
 <script>
 (() => { // наружу — только крючки проверок
 'use strict';
@@ -174,7 +187,7 @@ const GM_APP = '1e984dbbdf7b1c1fbd284d4cadc0b17f';   // application_id пане�
 const WS_URL = 'ws://localhost:38200';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const NS = 'http://www.w3.org/2000/svg';
-const log = s => { try { console.log('[marks] ' + s); } catch (e) {} }; // латиницей: в game.log кириллица нечитаема
+const log = s => { try { console.log('[marks-v2] ' + s); } catch (e) {} }; // латиницей: в game.log кириллица нечитаема
 const dbg = s => { if (DEBUG) log(s); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const tagKey = s => String(s || '').split(':').pop().toLowerCase();
@@ -206,7 +219,7 @@ function later(ms, fn) {
 function cancel(h) { if (!h) return; if (h.id != null) { clearTimeout(h.id); TIMERS.delete(h); } else { const i = VQ.indexOf(h); if (i >= 0) VQ.splice(i, 1); } }
 function stopTimers() { TIMERS.forEach(h => clearTimeout(h.id)); TIMERS.clear(); VQ = []; }
 function tween(dur, fn, o = {}) {
-  if (dur > 1100) { if (DEBUG) console.warn('[marks] effect clamped to 1100 ms: ' + dur); dur = 1100; } // каждый эффект ≤ 1,1 с
+  if (dur > 1100) { if (DEBUG) console.warn('[marks-v2] effect clamped to 1100 ms: ' + dur); dur = 1100; } // каждый эффект ≤ 1,1 с
   if (o.key) for (const t of TW) if (t.key === o.key) TW.delete(t);
   if (TW.size >= 40) finishTw(TW.values().next().value);
   const now = CLK.now(), tw = { t0: now + (o.delay || 0), born: now, dur, fn, ease: o.ease || EASE.out3, key: o.key || null, done: o.done || null };
@@ -232,7 +245,7 @@ function step(now) {
 }
 function kick() {
   if (!CLK.live || RAF) return;
-  RAF = requestAnimationFrame(function loop() { RAF = 0; step(CLK.now()); if (TW.size && CLK.live) RAF = requestAnimationFrame(loop); });
+  RAF = requestAnimationFrame(function loop() { RAF = 0; step(CLK.now()); if (TW.size && CLK.live && !RAF) RAF = requestAnimationFrame(loop); }); // твин из done уже заказал кадр — второй цепочки не будет
 }
 const vlater = (ms, fn) => tween(0, () => {}, { delay: ms, ease: EASE.lin, done: fn }); // «позже» по часам эффектов
 function countTo(el, to, ms, fmt, o = {}) {
@@ -270,7 +283,7 @@ function slideIn(el, ms, dx, delay, om) {
   if (el) tween(ms, (e, k) => { el.style.opacity = k >= 1 ? '' : Math.min(1, om ? k * om : e).toFixed(3); el.style.transform = k >= 1 ? '' : `translate3d(${(dx * (1 - e)).toFixed(2)}px,0,0)`; }, { ease: EASE.out3, back: true, delay });
 }
 const fadeIn = (el, ms, delay) => tween(ms, e => { el.style.opacity = e >= 1 ? '' : e.toFixed(3); }, { ease: EASE.out2, back: true, delay });
-const popIn = (el, delay) => el && tween(550, (e, k) => { el.style.opacity = k >= 1 ? '' : Math.min(1, k * 2).toFixed(3); el.style.transform = k >= 1 ? '' : `skewX(-12deg) scale(${lerp(1.6, 1, e).toFixed(3)})`; }, { ease: EASE.back, back: true, delay });
+const popIn = (el, delay) => el && tween(550, (e, k) => { el.style.opacity = k >= 1 ? '' : Math.min(1, k * 2).toFixed(3); el.style.transform = k >= 1 ? '' : `scale(${lerp(1.5, 1, e).toFixed(3)})`; }, { ease: EASE.back, back: true, delay });
 function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 100000) / 100000; }; }
 
 // ===== 2. Хранилище =====
@@ -362,7 +375,8 @@ function upsert(rec, e) {
   if (i >= 0) rec.hist[i] = Object.assign(rec.hist[i], e); else rec.hist.push(e);
   rec.hist.sort((a, b) => (a.t || 0) - (b.t || 0));
 }
-const lastAt = rec => (rec && rec.last && rec.last.at) || (rec && rec.hist.length ? rec.hist[rec.hist.length - 1].t : 0) || 0;
+// время последней записи; at 0 — штамп неизвестен (не подменяем временем точки-пропуска, оно — время наблюдения)
+const lastAt = rec => (!rec ? 0 : rec.last ? +rec.last.at || 0 : rec.hist.length ? rec.hist[rec.hist.length - 1].t || 0 : 0);
 // база (4.3): досье или последняя запись — что новее
 function baseline(tag, rec) {
   const b = MO.pickBase(tag, M.dc, rec && rec.last);
@@ -429,8 +443,10 @@ function syncM() {
 function evaluate(reason) {
   syncM();
   if (!M.pid) { render('auto'); return; }
+  if (bt && bt.done && M.gstate === 'hangar') bt.closed = true; // дошли до ангара: следующий «battle» — уже загрузка нового боя
   if (S.get('battle.isInBattle') === true) {
     const arena = S.get('battle.arenaId') != null ? String(S.get('battle.arenaId')) : '';
+    if (bt && bt.done && arena && bt.arena === arena) btReopen(); // вернулся в тот же бой (обрыв связи)
     if (!bt || (bt.done && !(arena && bt.arena === arena)) || (arena && bt.arena && bt.arena !== arena)) startBattle(arena, reason === 'init');
     else if (!bt.arena && arena) bt.arena = arena;
     if (!bt.done) { btRefresh(); btTrack(); btCalc(); } // и цифры из init
@@ -445,8 +461,9 @@ function evaluate(reason) {
 // ---- бой ----
 function startBattle(arena, fromInit) {
   const saved = MEM ? null : SS.get('mk:bt');
-  if (saved && typeof saved === 'object' && !saved.done && arena && saved.arena === arena && typeof saved.at === 'number') {
+  if (saved && typeof saved === 'object' && arena && saved.arena === arena && typeof saved.at === 'number') {
     bt = saved; bt.partial = true; bt.rec = null; M.after = null;  // перезагрузка посреди боя
+    if (bt.done) btReopen();                          // страница перезагрузилась, пока связи не было — бой тот же
     if (bt.curve && bt.curve.kn) CURVES.set(tagKey(bt.tag), bt.curve); // кривая — та же, что в начале боя
     if (bt.tag) btTank({ tag: bt.tag, localizedName: bt.name, localizedShortName: bt.short, level: bt.level, class: bt.cls }); // база, герой
     return;
@@ -455,6 +472,20 @@ function startBattle(arena, fromInit) {
     counted: true, period: 'PREBATTLE', alive: true, deadAt: 0, hit: false, base: null, curve: null, kn: null, src: '', delta: 0, anchored: false, fit1: false,
     eff: { damage: 0, assist: 0, stun: 0 }, R: 0, T: 0, C: 0, Cunc: 0, ast: 0, dmg: 0, L: null, goal: null, cross: 'none', marks: 0, logged: false, afterSet: false, rec: null };
   M.after = null;                                     // новый бой — флаг «после боя» прочь
+}
+// тот же бой снова (5.2): живой; что записал endBattle (точка «live», rec.last) — назад, иначе бой посчитается дважды
+function btReopen() {
+  const b = bt, end = b.endAt;
+  b.done = false; b.endAt = 0; b.partial = true; b.afterSet = false; b.closed = false; M.after = null;
+  if (b.tag) {
+    const rec = loadRec(b.tag);
+    rec.hist = rec.hist.filter(x => !(x.a === b.arena && x.src === 'live'));
+    if (rec.last && rec.last.src === 'live' && rec.last.at === end) rec.last = b.last0 || null;
+    saveRec(rec); b.rec = rec;
+    if (tagKey(M.hgTag) === tagKey(b.tag)) M.rec = rec;
+  }
+  btSave();
+  log(`battle resume arena=${b.arena}`);
 }
 function btRefresh() {
   const b = bt, veh = S.get('battle.vehicle');
@@ -479,6 +510,12 @@ function btTank(v) {
   b.tag = String(v.tag); b.name = String(v.localizedName || ''); b.short = String(v.localizedShortName || b.name);
   b.level = +v.level || 0; b.cls = String(v.class || '');
   b.rec = loadRec(b.tag); recInfo(b.rec, v);
+  const le = b.arena ? b.rec.hist.find(x => x.a === b.arena && x.src === 'live') : null;
+  if (le) { // этот бой уже записан (вернулись в него, сохранённого боя нет): точку назад, база — с начала боя (A0, P0, боёв − 1)
+    b.rec.hist = b.rec.hist.filter(x => x !== le);
+    if (b.rec.last && b.rec.last.src === 'live' && b.rec.last.at === le.t) b.rec.last = le.P0 != null && le.bAfter ? { b: le.bAfter - 1, A: le.A0, P: le.P0, exact: false, src: 'live', at: 0 } : null;
+    saveRec(b.rec); b.partial = true;
+  }
   const low = b.level > 0 && b.level < 5;
   if (!low && !CURVES.get(tagKey(b.tag))) ensureCurve(b.tag, true); // в бою — одна попытка
   btSetup();
@@ -496,14 +533,14 @@ function btSetup() {
   const g0 = b.goal;
   if (b.base && cv) {
     let kn = cv.kn;
-    const dl = MO.delta(kn, b.base.A0, b.base.P0, b.base.sameDay);
+    const dl = MO.delta(kn, b.base.A0, b.base.P0, b.base.sameDay, cv.src); // кривая игры — без δ и без оценки
     if (dl.est) { // |δ| > 1,5 — оценка через свою точку
       const e = MO.fitEst([[b.base.A0, b.base.P0]]);
       if (e) { kn = e.kn; b.src = 'est'; b.fit1 = true; b.anchored = true; log(`curve suspect tag=${b.tag} delta=${dl.raw.toFixed(2)} -> est`); }
     } else { b.delta = dl.d; b.anchored = dl.anchored; }
     if (b.src === 'est' && cv.src === 'est') b.anchored = true;
     b.kn = kn;
-    b.goal = MO.goal({ kn, A0: b.base.A0, P0: b.base.P0, d: b.delta, marks: b.marks });
+    b.goal = MO.goal({ kn, A0: b.base.A0, P0: b.base.P0, d: b.delta, marks: b.marks, anchored: b.anchored }); // без привязки «в ноль» — где кривая даёт P0
   } else b.goal = b.base ? MO.goal({ kn: null, A0: b.base.A0, P0: b.base.P0, d: 0, marks: b.marks }) : null;
   if (g0 && b.goal && (g0.type !== b.goal.type || g0.T !== b.goal.T)) b.cross = 'none';
   btCalc();
@@ -550,6 +587,7 @@ function endBattle() {
     const rec = loadRec(b.tag), A1r = L ? L.A1r : b.base.A0 + MO.K * (b.C - b.base.A0), P1 = L && L.P1 != null ? MO.floor2(L.P1) : null;
     upsert(rec, { a: b.arena, t: b.endAt, map: b.mapName, C: b.C, A0: b.base.A0, A1: Math.round(A1r * 100) / 100, P0: b.base.P0, P1,
       exact: false, pint: null, mk: null, src: 'live', bAfter: b.base.b0 + 1, gap: 0, dl: b.delta });
+    b.last0 = rec.last ? Object.assign({}, rec.last) : null; // для возврата в этот же бой (btReopen)
     if (P1 != null) rec.last = { b: b.base.b0 + 1, A: A1r, P: P1, exact: false, src: 'live', at: b.endAt };
     recInfo(rec, { localizedName: b.name, localizedShortName: b.short, level: b.level, class: b.cls });
     saveRec(rec); b.rec = rec;
@@ -569,9 +607,9 @@ function btSave() {
 // ---- ангар ----
 function hangarEval(reason) {
   const tag = M.hv.tag;
-  if (bt && bt.done && !bt.afterSet) { // из боя на том же танке — «за бой ≈»
+  if (bt && bt.done && !bt.afterSet) { // из боя на том же танке — «за бой ≈»; итог уже пришёл (раньше ангара) — флаг поставил result()
     bt.afterSet = true;
-    if (bt.counted && bt.base && bt.L && bt.L.P1 != null && tagKey(tag) === tagKey(bt.tag))
+    if (!RES_SEEN.has(bt.arena) && bt.counted && bt.base && bt.L && bt.L.P1 != null && tagKey(tag) === tagKey(bt.tag))
       M.after = { tag: bt.tag, arena: bt.arena, at: bt.endAt || wall(), state: 'pending', dP: bt.L.dP, P0: bt.base.P0, m0: bt.marks };
   }
   if (tagKey(tag) !== tagKey(M.hgTag)) {
@@ -640,10 +678,14 @@ function dossierRefresh() {
     // бой без окна: +1 — обычная точка (ровно этот бой), больше — серый пропуск
     rec.hist.push({ a: '', t: wall(), C: null, A0: last.A, A1: A, P0: last.P, P1: MO.floor2(P), exact: true, src: 'dossier', bAfter: b, gap: b - last.b > 1 ? b - last.b : 0, d: Math.round((P - last.P) * 100) / 100 });
   }
-  rec.last = { b, A, P, exact: true, src: 'dossier', at: wall() };
+  // время штампа, не наблюдения (4.3): конец этого боя; тот же счёт боёв — прежнее; бой без окна или танк впервые — неизвестно (0: не «сегодня», δ не привязываем)
+  rec.last = { b, A, P, exact: true, src: 'dossier', at: e ? e.t || 0 : last && b === last.b ? last.at || 0 : 0 };
   recInfo(rec, M.hv);
   saveRec(rec); M.rec = rec;
-  if (M.after && tagKey(M.after.tag) === tagKey(tag) && e && e.a === M.after.arena && M.after.state === 'pending') M.after.dP = Math.round((e.P1 - e.P0) * 100) / 100;
+  if (M.after && tagKey(M.after.tag) === tagKey(tag) && e && e.a === M.after.arena) { // точный % — и в чип «за бой», ждёт он итога или уже подтверждён
+    const p0 = e.P0 != null ? e.P0 : M.after.P0;
+    if (p0 != null) M.after.dP = Math.round((e.P1 - p0) * 100) / 100;
+  }
   log(`dossier tag=${tag} b=${b} A=${A} P=${P}`);
 }
 
@@ -664,7 +706,8 @@ function result(raw, rawText) {
   let e = rec.hist.find(x => x.a === r.arena);
   const wasLive = !!e;
   const shownHere = M.gstate === 'hangar' && tagKey(M.hgTag) === tagKey(tag) && CARD && CARD.view === 'hg';
-  if (!r.counted) { // вне зачёта — запись прочь
+  const lvl = (bt && bt.arena === r.arena && bt.level) || +rec.lvl || 0;
+  if (!r.counted || (lvl > 0 && lvl < 5)) { // вне зачёта (ниже V — тоже, даже если средний пришёл) — запись прочь
     if (e) { rec.hist = rec.hist.filter(x => x !== e); saveRec(rec); }
     if (M.after && M.after.arena === r.arena) { M.after = null; if (shownHere) { M.rec = rec; render('quiet'); } }
     log(`result arena=${r.arena} cd=${r.cd} not-counted bonus=${r.bonus}`);
@@ -676,19 +719,23 @@ function result(raw, rawText) {
       pint: r.Pint, mk: r.mk, src: 'res', bAfter: cont ? L0.b + 1 : 0, gap: 0, dl: 0 };
     rec.hist.push(e); rec.hist.sort((a, b) => (a.t || 0) - (b.t || 0));
   }
-  const cv = CURVES.get(tagKey(tag)) || null, m0 = MO.marksOf(rec, e.P0 != null ? e.P0 : null).n;
-  const P1 = MO.refineP1({ kn: cv ? cv.kn : null, A1: r.A1, d: e.dl || 0, Pint: r.Pint, P1: e.P1 });
+  const cv = CURVES.get(tagKey(tag)) || null;
+  let kn = cv ? cv.kn : null;
+  if (kn && e.P0 != null && MO.delta(kn, e.A0, e.P0, true, cv.src).est) { const f = MO.fitEst([[e.A0, e.P0]]); kn = f ? f.kn : null; } // кривая под подозрением (|δ| > 1,5) — как в бою: через свою точку
+  // отметок до боя: не меньше, чем было на стволе в этом бою (vehicles[свой]) — иначе первый итог «празднует» старую отметку
+  const m0 = Math.max(MO.marksOf(rec, e.P0 != null ? e.P0 : null).n, r.mkV || 0);
+  const P1 = e.exact && e.P1 != null ? e.P1 : MO.refineP1({ kn, A1: r.A1, d: e.dl || 0, Pint: r.Pint, P1: e.P1 }); // досье уже дало точный % — его и держим
   const dA = MO.residual(e.A0, r.Cf, r.A1);
-  Object.assign(e, { C: r.Cf, A1: r.A1, P1, pint: r.Pint, mk: r.mk, src: 'res', exact: false });
+  Object.assign(e, { C: r.Cf, A1: r.A1, P1, pint: r.Pint, mk: r.mk, src: 'res', exact: !!e.exact });
   rec.cd = r.cd || rec.cd;
   rec.marks = { n: Math.max(rec.marks.n || 0, r.mk), src: 'res', at: wall() };
   if (!rec.last || e.bAfter >= rec.last.b || !e.bAfter) {
-    if (!(rec.last && rec.last.exact && rec.last.b === e.bAfter)) rec.last = { b: e.bAfter || (rec.last ? rec.last.b : 0), A: r.A1, P: P1, exact: false, src: 'result', at: wall() };
+    if (!(rec.last && rec.last.exact && rec.last.b === e.bAfter)) rec.last = { b: e.bAfter || (rec.last ? rec.last.b : 0), A: r.A1, P: P1, exact: false, src: 'result', at: e.t || wall() };
   }
   // следующий бой подряд — от итога
   const nx = rec.hist.find(x => x.bAfter && e.bAfter && x.bAfter === e.bAfter + 1 && x.src === 'live');
-  if (nx && cv) {
-    const p = MO.project(cv.kn, r.A1, P1, nx.C, nx.dl || 0);
+  if (nx && kn) {
+    const p = MO.project(kn, r.A1, P1, nx.C, nx.dl || 0);
     Object.assign(nx, { A0: r.A1, P0: P1, A1: Math.round(p.A1r * 100) / 100, P1: p.show });
     if (rec.last && rec.last.b === nx.bAfter && !rec.last.exact) Object.assign(rec.last, { A: p.A1r, P: p.show });
   }
@@ -697,12 +744,15 @@ function result(raw, rawText) {
   log(`result arena=${r.arena} cd=${r.cd} Cf=${r.Cf} A1=${r.A1} Pint=${r.Pint} marks=${r.mkP}/${r.mkV == null ? '-' : r.mkV} dA=${isFinite(dA) ? dA : '-'}`);
   if (tagKey(M.hgTag) === tagKey(tag)) M.rec = rec;
   if (bt && !bt.done && tagKey(bt.tag) === tagKey(tag)) { bt.rec = rec; btSetup(); render('quiet'); return; } // уже в бою — тихо переякорим
+  const m1 = MO.marksOf(rec, P1).n, P0 = e.P0 != null ? e.P0 : M.after && M.after.P0;
+  const conf = { tag, arena: r.arena, at: wall(), state: 'confirmed', dP: P0 != null ? Math.round((P1 - P0) * 100) / 100 : 0, P0, up: m1 > m0, mk: m1, m0 };
   if (shownHere) {
-    const m1 = MO.marksOf(rec, P1).n, P0 = e.P0 != null ? e.P0 : M.after && M.after.P0;
-    if (M.after && M.after.arena === r.arena || wasLive) {
-      M.after = { tag, arena: r.arena, at: wall(), state: 'confirmed', dP: P0 != null ? Math.round((P1 - P0) * 100) / 100 : 0, P0, up: m1 > m0, mk: m1, m0 };
-      render('confirm');
-    } else render('quiet');
+    if (M.after && M.after.arena === r.arena || wasLive) { M.after = conf; render('confirm'); }
+    else render('quiet');
+  } else if (((bt && bt.done && bt.arena === r.arena) || (M.after && M.after.arena === r.arena)) && (M.gstate !== 'hangar' || tagKey(M.hgTag) === tagKey(tag))) {
+    // итог пришёл раньше ангара (или карточка ангара ещё не встала): флаг сразу «подтверждён», праздник — в конце входа (hgEnter)
+    M.after = Object.assign(conf, { fx: true });
+    if (bt && bt.arena === r.arena) bt.afterSet = true;
   }
 }
 function tagByCd(cd) {
@@ -819,14 +869,17 @@ async function wgCurve(realm, cd) {
   curvePut(realm, cd, { k: r.k, src: 'wg', upd: r.upd || 0, at });
   return { kn: r.kn, src: 'wg', upd: r.upd || at, at, fit1: false };
 }
-async function polCurve(realm, cd) { // poliroid — запасной, ≤ 1 раза в 12 ч
+async function polCurve(realm, cd) { // poliroid — запасной, ≤ 1 раза в 12 ч; таблица региона живёт и после перезагрузки страницы
   let t = POLT.get(realm);
+  const tk = 'mk:v1:poltab:' + realm, sv = t ? null : ST.get(tk);
+  if (!t && sv && sv.t && typeof sv.t === 'object' && wall() - (+sv.at || 0) < 12 * 36e5) { t = sv.t; POLT.set(realm, t); }
   if (!t) {
     if (wall() - (+ST.get('mk:v1:polat:' + realm) || 0) < 12 * 36e5) return null;
     const j = await getJSON(MO.url.pol(realm), 'pol:' + realm);
     t = j && MO.parsePol(j);
     if (!t) return null;
     POLT.set(realm, t); ST.set('mk:v1:polat:' + realm, wall());
+    ST.set(tk, { at: wall(), t }, true);               // без вытеснения: не хватит места — истории танков не трогаем, просто не сохраним
   }
   const k = t[String(cd)], kn = k && MO.knots(k);
   if (!kn) return null;
@@ -837,7 +890,7 @@ async function polCurve(realm, cd) { // poliroid — запасной, ≤ 1 р�
 function estCurve(rec) { // свои точные (A, P) за 2 дня, ≤ 10
   const today = MO.serverDay(wall(), M.lesta), pairs = [], seen = new Set();
   const add = (A, P, t) => { const k = A + ':' + P; if (A > 0 && P > 0 && t && MO.serverDay(t, M.lesta) >= today - 1 && !seen.has(k)) { seen.add(k); pairs.push([A, P]); } };
-  if (rec.last && rec.last.exact) add(+rec.last.A, +rec.last.P, rec.last.at);
+  if (rec.last && rec.last.exact) add(+rec.last.A, +rec.last.P, rec.last.at || wall()); // штамп неизвестен (танк впервые) — для грубой оценки всё равно годится
   for (let i = rec.hist.length - 1; i >= 0 && pairs.length < 10; i--) { const e = rec.hist[i]; if (e.exact && e.A1 != null && e.P1 != null) add(+e.A1, +e.P1, e.t); }
   const f = pairs.length ? MO.fitEst(pairs) : null;
   return f ? { kn: f.kn, src: 'est', upd: 0, at: wall(), fit1: f.n === 1 } : null;
@@ -885,20 +938,46 @@ function softRender(force) {
   render('quiet');
 }
 
-// ===== 7. Герой =====
+
+// ===== 7. Герой: силуэт бортом =====
+// Готовые силуэты (img/marks-v2, 31 танк): чёрный силуэт + золотые полосы на том же холсте. Остальные — рендер WG из танкопедии
+// тем же чёрным силуэтом (полосы — только если трассировщик уверенно нашёл ствол). Значок API 160×100 — никогда.
+const SIDE = window.MK2_SIDE || {};
+const sideId = tag => SIDE[tagKey(tag)] || '';
 const HERO = new Map();     // tagKey -> {p, tr, err}
+const HERO_NO = new Map();  // tagKey -> когда не вышло: 30 мин без запроса
+function imgP(src, cors) {
+  return new Promise((res, rej) => {
+    const i = new Image(); let done = false;
+    const to = setTimeout(() => { if (!done) { done = true; i.onload = i.onerror = null; rej(new Error('img timeout')); } }, 15000);
+    if (cors) i.crossOrigin = 'anonymous';
+    i.decoding = 'async';
+    i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => { if (!done) { done = true; clearTimeout(to); i.naturalWidth ? res(i) : rej(new Error('img')); } });
+    i.onerror = () => { if (!done) { done = true; clearTimeout(to); rej(new Error('img')); } };
+    i.src = src;
+  });
+}
 function heroLoad(tag) {
   const tk = tagKey(tag);
   let h = HERO.get(tk);
   if (h) return h.p;
   if (!DEMO) for (const k of Array.from(HERO.keys())) if (k !== tagKey(M.hgTag) && k !== tagKey(bt && bt.tag)) HERO.delete(k);
   h = { p: null, tr: null, err: false }; HERO.set(tk, h);
-  const t0 = performance.now();
-  h.p = (window.MK && MK.trace ? MK.trace(tag, { realm: M.lesta ? 'ru' : 'eu' }) : Promise.reject(new Error('no MK'))).then(r => {
-    h.tr = Object.assign({ img: r.img }, r.sil);
-    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} cached=${r.cached} barrel=${r.sil.b.ok ? r.sil.b.m : 'none'}`);
-    return h.tr;
-  }, e => { h.err = true; dbg(`hero fail tag=${tag} ${e && e.code || ''}`); throw e; });
+  const id = sideId(tag), t0 = performance.now(), realm = M.lesta ? 'ru' : 'eu';
+  const viaAsset = () => Promise.all(['side-' + id, 'marks-' + id + '-1', 'marks-' + id + '-2', 'marks-' + id + '-3'].map(n => imgP('img/marks-v2/' + n + '.png?v=1')))
+    .then(([side, m1, m2, m3]) => ({ asset: true, id, img: side, W: side.naturalWidth, H: side.naturalHeight, ox: 0, oy: 0, mk: [null, m1, m2, m3] }));
+  const viaPlain = () => imgP(window.MK && MK.imgUrl ? MK.imgUrl(tag, realm) : MO.url.render(tag, M.region)) // без CORS — только рисуем, не читаем
+    .then(img => ({ plain: true, img, W: img.naturalWidth, H: img.naturalHeight, ox: 0, oy: 0, b: { ok: false } }));
+  const viaTrace = () => {
+    if (Date.now() - (HERO_NO.get(tk) || 0) < 30 * 60000) return Promise.reject(Object.assign(new Error('[marks-v2] img recent fail'), { code: 'img' }));
+    if (!(window.MK && MK.trace)) return viaPlain();
+    return MK.trace(tag, { realm }).then(r => Object.assign({ img: r.img }, r.sil), e => (e && e.code === 'img' ? Promise.reject(e) : viaPlain()));
+  };
+  h.p = (id ? viaAsset().catch(viaTrace) : viaTrace()).then(tr => {
+    h.tr = tr;
+    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}`);
+    return tr;
+  }, e => { h.err = true; HERO_NO.set(tk, Date.now()); dbg(`hero fail tag=${tag} ${e && e.code || ''}`); throw e; });
   h.p.catch(() => {});
   return h.p;
 }
@@ -908,288 +987,227 @@ function onHero(tag) {
   const tk = tagKey(tag);
   if (M.gstate === 'hangar' && !M.hgShown && tagKey(M.hgTag) === tk) { hangarRender('enter'); return; }
   const c = CARD;
-  if (!c || c.tk !== tk || c.hero || c.kind === 'cmp') return;
-  if (c.kind === 'hg') hgHero(c, c.vm, true); else btHero(c, c.vm, true);
+  if (!c || !c.tk || c.tk !== tk || c.hero || !c.vm) return;
+  heroMount(c, c.vm, true);
 }
 let UID = 0;
 const bakeScale = () => Math.round(clamp((window.devicePixelRatio || 1) * (parseFloat($('#mk').style.zoom) || 1), 2, 3) * 4) / 4;
-// где окажутся кольца (без отрисовки): круг вокруг трёх колец — чтобы не легли под текст
-function heroLayout(tr, o) {
-  const { W, H, b } = tr, k = Math.min(o.tw / W, o.th / H);
-  const bx = o.x + (o.tw - W * k) * o.ax, by = o.y + (o.th - H * k) * o.ay;
-  let L = null;
-  if (b && b.ok && !o.noRings) {
-    const r0 = b.rings[0], r2 = b.rings[2], sm = (r0.s + r2.s) / 2;
-    L = { x: bx + (b.tip[0] - b.u[0] * sm) * k, y: by + (b.tip[1] - b.u[1] * sm) * k, R: Math.max(8, ((r2.s - r0.s) / 2 + r2.rw) * k + 3) };
-  }
-  return { k, bx, by, L, bottom: by + H * k };
-}
-// силуэт растром (до 160 px шириной, раз на танк): по нему проверяем, не лёг ли танк на текст
-function silMask(tr) {
-  if (tr._m) return tr._m;
-  const s = Math.min(.25, 160 / tr.W), w = Math.max(1, Math.ceil(tr.W * s)), h = Math.max(1, Math.ceil(tr.H * s)), a = new Uint8Array(w * h);
-  try {
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const x = cv.getContext('2d', { willReadFrequently: true }); x.scale(s, s); x.fill(new Path2D(tr.d), 'evenodd');
-    const d = x.getImageData(0, 0, w, h).data;
-    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 60 ? 1 : 0;
-    cv.width = cv.height = 0;
-  } catch (e) { a.fill(1); }                               // не смогли — считаем, что танк занимает всю коробку
-  return (tr._m = { s, w, h, a });
-}
-function hitsText(tr, lay, boxes, m) { // есть точка силуэта в коробке текста (с полем m)
-  const M = silMask(tr), f = M.s / lay.k;
-  for (const [x0, y0, x1, y1] of boxes) {
-    const i0 = Math.max(0, Math.floor((x0 - m - lay.bx) * f)), i1 = Math.min(M.w - 1, Math.ceil((x1 + m - lay.bx) * f));
-    const j0 = Math.max(0, Math.floor((y0 - m - lay.by) * f)), j1 = Math.min(M.h - 1, Math.ceil((y1 + m - lay.by) * f));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (M.a[j * M.w + i]) return true;
-  }
-  return false;
-}
-// место танку: самый крупный вариант, где ни силуэт, ни кольца не ложатся на текст. Перебор: масштаб (к своему углу),
-// подъём над рамкой или ниже — ствол под текстом (вправо не свешиваем: окно в игре ровно по карточке — свес обрежется). Ничего не подошло — самый маленький
-const PLACE_HG = { sc: [1, .95, .9, .85, .8, .75, .7, .65, .6, .55], dy: [0, -12, -24, -36, -48, 12, 24, 36], dx: [0] },
-  PLACE_BT = { sc: [1, .95, .9, .85, .8, .75, .7, .65, .6], dy: [0, -8, -16], dx: [0] };
-function placeHero(tr, o, boxes, P) {
-  const ringHit = L => L && boxes.some(([x0, y0, x1, y1]) => { const cx = clamp(L.x, x0, x1), cy = clamp(L.y, y0, y1); return Math.hypot(L.x - cx, L.y - cy) < L.R + 6; });
-  const at = (sc, dy, dx) => Object.assign({}, o, { tw: o.tw * sc, th: o.th * sc, x: o.x + o.tw * (1 - sc) * o.ax + dx, y: o.y + o.th * (1 - sc) * o.ay + dy });
-  for (const sc of P.sc) for (const dy of P.dy) for (const dx of P.dx) {
-    const oo = at(sc, dy, dx), lay = heroLayout(tr, oo);
-    if (!ringHit(lay.L) && !hitsText(tr, lay, boxes, 5)) return { o: oo, lay };
-  }
-  const oo = at(P.sc[P.sc.length - 1], P.dy[P.dy.length - 1], P.dx[P.dx.length - 1]);
-  return { o: oo, lay: heroLayout(tr, oo) };
-}
-// над карточкой — место под танк, который вышел за верх (с ореолом)
-const popRoom = (c, lay, min) => setS(c.el, 'margin-top', Math.max(min, Math.ceil(-lay.by + 16)) + 'px');
-// печём раз: свечение, рендер в контуре, свет, лупа
-function bake(G, dead, s) {
-  const { tr, k, bx, by, pad, cw, ch, L, ok, far } = G, W = tr.W, H = tr.H, b = tr.b;
-  const cv = document.createElement('canvas'); cv.width = Math.ceil(cw * s); cv.height = Math.ceil(ch * s); cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
-  const ctx = cv.getContext('2d', { willReadFrequently: true }); ctx.imageSmoothingQuality = 'high'; // холст и так программный (CEF без GPU)
-  const P = new Path2D(tr.d), T = [s * k, 0, 0, s * k, s * (pad + bx), s * (pad + by)];
-  const off = document.createElement('canvas'); off.width = cv.width; off.height = cv.height;
-  const ox = off.getContext('2d'); ox.setTransform(...T);
-  ox.fillStyle = '#000'; ox.fill(P, 'evenodd');
-  ctx.save(); ctx.filter = `blur(${Math.round(9 * s)}px)`; ctx.globalAlpha = dead ? .4 : .62; ctx.drawImage(off, 0, 9 * s); ctx.restore();
-  ox.save(); ox.setTransform(1, 0, 0, 1, 0, 0); ox.clearRect(0, 0, off.width, off.height); ox.restore();
-  const gg = ox.createLinearGradient(0, 0, W, 0); gg.addColorStop(0, '#ffd25e'); gg.addColorStop(1, '#e08c0e'); ox.fillStyle = gg; ox.fill(P, 'evenodd');
-  ctx.save(); ctx.filter = `blur(${Math.round(12 * s)}px)`; ctx.globalAlpha = dead ? .12 : .5; ctx.drawImage(off, 0, 2 * s); ctx.restore();
-  off.width = off.height = 0;
-  const drawRender = f => { ctx.save(); ctx.clip(P, 'evenodd'); ctx.filter = f; ctx.drawImage(tr.img, -tr.ox, -tr.oy); ctx.restore(); };
-  const warm = (cx, cy, r, a) => {
-    ctx.save(); ctx.clip(P, 'evenodd'); ctx.globalCompositeOperation = 'soft-light';
-    const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, r); rg.addColorStop(0, `rgba(255,196,90,${a})`); rg.addColorStop(1, 'rgba(255,170,60,0)');
-    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H); ctx.restore();
+// полоса-кольцо, чуть выгнутая к казённику (как в v1)
+function ringPath(s, rw, hw, bow) { const c = bow * hw, x0 = s - rw / 2, x1 = s + rw / 2; return `M${x0} ${-hw}Q${x0 + 2 * c} 0 ${x0} ${hw}L${x1} ${hw}Q${x1 + 2 * c} 0 ${x1} ${-hw}Z`; }
+// источник рисования: силуэт и полосы в координатах картинки
+function srcOf(tr) {
+  if (tr.asset) return { stripes: true, sil: x => x.drawImage(tr.img, 0, 0), marks: (x, n) => { if (n > 0 && tr.mk[n]) x.drawImage(tr.mk[n], 0, 0); } };
+  const b = tr.b || { ok: false };
+  return {
+    stripes: !!b.ok,
+    sil: x => { const cl = cleanSil(tr); if (cl) x.drawImage(cl, 0, 0); else if (tr.d) x.fill(new Path2D(tr.d), 'evenodd'); else x.drawImage(tr.img, -(tr.ox || 0), -(tr.oy || 0)); },
+    marks: (x, n) => { // золотые полосы по стволу трассировщика: одна на отметку
+      if (!b.ok) return;
+      const ang = Math.atan2(-b.u[1], -b.u[0]);
+      for (let i = 0; i < Math.min(n, b.rings.length); i++) {
+        const r = b.rings[i], hw = r.w / 2 + .16 * b.w, rw = r.rw * 1.12, p = new Path2D(ringPath(r.s, rw, hw, .2));
+        x.save(); x.translate(b.tip[0], b.tip[1]); x.rotate(ang);
+        const g = x.createLinearGradient(0, -hw, 0, hw); g.addColorStop(0, '#fff4d2'); g.addColorStop(.45, '#ffd25e'); g.addColorStop(1, '#d48a10');
+        x.fillStyle = g; x.fill(p); x.lineWidth = Math.max(.5, rw * .12); x.strokeStyle = 'rgba(70,40,4,.55)'; x.stroke(p); x.restore();
+      }
+    },
   };
-  ctx.save(); ctx.setTransform(...T);
-  drawRender(dead ? 'grayscale(1) brightness(.4) contrast(1.1)' : 'grayscale(.92) brightness(.64) contrast(1.28)');
-  if (!dead) {
-    warm(ok ? b.tip[0] : W * .2, ok ? b.tip[1] : H * .8, W * .55, .5);
-    ctx.save(); ctx.clip(P, 'evenodd'); ctx.globalCompositeOperation = 'screen';
-    const tg = ctx.createLinearGradient(0, 0, 0, H * .5); tg.addColorStop(0, 'rgba(235,235,255,.10)'); tg.addColorStop(1, 'rgba(235,235,255,0)');
-    ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H); ctx.restore();
-  }
-  ctx.restore();
-  if (L) {
-    ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0);
-    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 18 * s; ctx.shadowOffsetY = 6 * s; ctx.beginPath(); ctx.arc(L.x, L.y, L.R, 0, Math.PI * 2); ctx.fillStyle = '#0c0d13'; ctx.fill(); ctx.restore();
-    ctx.beginPath(); ctx.arc(L.x, L.y, L.R, 0, Math.PI * 2); ctx.clip();
-    const gb = ctx.createRadialGradient(L.x - L.R * .3, L.y - L.R * .45, 0, L.x, L.y, L.R * 1.15); gb.addColorStop(0, '#2e2a3a'); gb.addColorStop(1, '#0b0b11');
-    ctx.fillStyle = gb; ctx.fillRect(L.x - L.R, L.y - L.R, 2 * L.R, 2 * L.R);
-    const zx = L.x + L.Z * (pad + bx - L.x), zy = L.y + L.Z * (pad + by - L.y);
-    ctx.setTransform(s * L.Z * k, 0, 0, s * L.Z * k, s * zx, s * zy);
-    drawRender(dead ? 'grayscale(1) brightness(.5) contrast(1.1)' : 'grayscale(.88) brightness(.86) contrast(1.25)');
-    if (!dead) warm(b.tip[0], b.tip[1], far * 2.4, .55);
-    ctx.setTransform(s, 0, 0, s, 0, 0);
-    const vg = ctx.createRadialGradient(L.x, L.y, L.R * .5, L.x, L.y, L.R); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.62)');
-    ctx.fillStyle = vg; ctx.fillRect(L.x - L.R, L.y - L.R, 2 * L.R, 2 * L.R);
-    ctx.restore();
-  }
-  try { ctx.getImageData(0, 0, 1, 1); } catch (e) {} // растр сразу, до твинов: первая выпечка (~0,2 с) не съест начало входа
+}
+// рендер WG: мягкая тень под танком полупрозрачна — альфу режем по порогу трассировщика (ствол остаётся, тени нет)
+function cleanSil(tr) {
+  if (tr._cl !== undefined) return tr._cl;
+  tr._cl = null;
+  if (tr.plain || !tr.W || !tr.H) return null;
+  try {
+    const cv = document.createElement('canvas'); cv.width = tr.W; cv.height = tr.H;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(tr.img, -(tr.ox || 0), -(tr.oy || 0));
+    const im = x.getImageData(0, 0, tr.W, tr.H), d = im.data, lo = 175, hi = 235;
+    for (let i = 3; i < d.length; i += 4) d[i] = d[i] <= lo ? 0 : d[i] >= hi ? 255 : Math.round((d[i] - lo) / (hi - lo) * 255);
+    x.putImageData(im, 0, 0);
+    tr._cl = cv;
+  } catch (e) {}
+  return tr._cl;
+}
+// холсты печём раз: тот же танк, вид, масштаб — тот же холст (в DOM уже — копия)
+const BK = new Map();
+function cvCopy(cv) { const n = document.createElement('canvas'); n.width = cv.width; n.height = cv.height; n.style.cssText = cv.style.cssText; n.getContext('2d').drawImage(cv, 0, 0); return n; }
+function bkGet(key, make) {
+  let cv = BK.get(key);
+  if (cv) { BK.delete(key); BK.set(key, cv); return cv.isConnected ? cvCopy(cv) : cv; }
+  cv = make(); BK.set(key, cv);
+  while (BK.size > 8) BK.delete(BK.keys().next().value);
   return cv;
 }
-// кольцо — полоса, выгнутая к казённику
-function ringPath(s, rw, hw, bow) { const c = bow * hw, x0 = s - rw / 2, x1 = s + rw / 2; return `M${x0} ${-hw}Q${x0 + 2 * c} 0 ${x0} ${hw}L${x1} ${hw}Q${x1 + 2 * c} 0 ${x1} ${-hw}Z`; }
-function arc(cx, cy, r, a0, a1) {
-  const p = a => [cx + r * Math.cos(a * Math.PI / 180), cy + r * Math.sin(a * Math.PI / 180)], [x0, y0] = p(a0), [x1, y1] = p(a1);
-  return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+function mkCanvas(G) {
+  const cv = document.createElement('canvas'), w = G.dw + 2 * G.P, h = G.dh + 2 * G.P;
+  cv.width = Math.ceil(w * G.s); cv.height = Math.ceil(h * G.s);
+  cv.style.cssText = `left:${(G.x - G.P).toFixed(2)}px;top:${(G.y - G.P).toFixed(2)}px;width:${w.toFixed(2)}px;height:${h.toFixed(2)}px`;
+  return cv;
 }
-function ringDefs(id, upSign) {
-  return `<linearGradient id="${id}lit" x1="0" y1="${upSign < 0 ? 0 : 1}" x2="0" y2="${upSign < 0 ? 1 : 0}"><stop offset="0" stop-color="#fff"/><stop offset=".38" stop-color="#fff4d2"/><stop offset=".75" stop-color="#ffd25e"/><stop offset="1" stop-color="#e8970f"/></linearGradient>
-    <linearGradient id="${id}chg" x1="0" y1="${upSign < 0 ? 0 : 1}" x2="0" y2="${upSign < 0 ? 1 : 0}"><stop offset="0" stop-color="#ffc94a" stop-opacity=".95"/><stop offset="1" stop-color="#a8650e" stop-opacity=".85"/></linearGradient>
-    <radialGradient id="${id}gl"><stop offset="0" stop-color="#ffe6a0"/><stop offset=".5" stop-color="#f5a524" stop-opacity=".5"/><stop offset="1" stop-color="#c98512" stop-opacity="0"/></radialGradient>`;
+const srcT = (G, x) => x.setTransform(G.s * G.k, 0, 0, G.s * G.k, G.P * G.s, G.P * G.s);
+function tint(G, color, draw) {
+  const cv = mkCanvas(G), x = cv.getContext('2d');
+  srcT(G, x); draw(x); x.setTransform(1, 0, 0, 1, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, cv.width, cv.height);
+  return cv;
 }
-// слои: свечение, основа, заряд, контур, огонь, вспышка
-function ringG(id, i, p, pg, cr, sw) {
-  return `<g class="ring"><path class="gl" d="${pg}" fill="url(#${id}gl)" opacity="0"/>
-    <path class="base" d="${p}" fill="#07080c" fill-opacity=".82" stroke="rgba(255,255,255,.32)" stroke-width="${sw[0]}"/>
-    <clipPath id="${id}c${i}"><rect class="cr" x="${cr.x}" y="${cr.y}" width="${cr.w}" height="0" data-hw="${cr.hw}" data-up="${cr.up}"/></clipPath>
-    <path class="chg" d="${p}" fill="url(#${id}chg)" clip-path="url(#${id}c${i})"/>
-    <path class="cho" d="${p}" fill="none" stroke="#ffd27a" stroke-opacity="0" stroke-width="${sw[1]}"/>
-    <path class="hot" d="${p}" fill="url(#${id}lit)" stroke="#fff" stroke-opacity=".75" stroke-width="${sw[2]}" opacity="0"/>
-    <path class="fl" d="${p}" fill="#fff" opacity="0"/></g>`;
+const bakeBody = G => tint(G, '#000', x => G.src.sil(x));
+// контур (слева, справа, сверху — как цепочка drop-shadow в макете) и мягкое свечение; внутренность вырезана — слои можно смешивать
+function bakeOutline(G, col, aura, body) {
+  const sh = tint(G, col, x => G.src.sil(x)), ring = mkCanvas(G), rx = ring.getContext('2d'), o = G.s * 1.15;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]]) rx.drawImage(sh, dx * o, dy * o);
+  const cv = mkCanvas(G), x = cv.getContext('2d');
+  x.shadowColor = aura; x.shadowBlur = 14 * G.s; x.globalAlpha = .6; x.drawImage(ring, 0, 0);
+  x.shadowBlur = 6 * G.s; x.globalAlpha = 1; x.drawImage(ring, 0, 0);
+  x.shadowColor = 'transparent'; x.shadowBlur = 0; x.globalCompositeOperation = 'destination-out'; x.drawImage(body, 0, 0);
+  sh.width = sh.height = ring.width = ring.height = 0;
+  return cv;
 }
-// горят marks; следующее заряжено на prog; edge — полуогонь
-function ringAPI(root, ringPt, lf, heatEl) {
-  const R = $$('.ring', root);
+function marksLayer(G, n, prev) { // полосы 1..n; prev — вычесть 1..prev (только новая)
+  const m = mkCanvas(G), x = m.getContext('2d');
+  srcT(G, x); G.src.marks(x, n);
+  if (prev > 0) {
+    const p = mkCanvas(G), px = p.getContext('2d'); srcT(G, px); G.src.marks(px, prev);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 3; i++) x.drawImage(p, 0, 0);
+    p.width = p.height = 0;
+  }
+  return m;
+}
+function glowMarks(G, m, hot) {
+  const cv = mkCanvas(G), x = cv.getContext('2d');
+  try { x.filter = hot ? 'brightness(1.7) saturate(1.1)' : 'brightness(1.15) saturate(1.2)'; } catch (e) {}
+  x.shadowColor = hot ? 'rgba(255,214,107,.95)' : 'rgba(239,179,42,.55)'; x.shadowBlur = (hot ? 12 : 6) * G.s; x.drawImage(m, 0, 0);
+  x.shadowColor = hot ? 'rgba(255,246,214,.9)' : 'rgba(255,229,168,.65)'; x.shadowBlur = (hot ? 4 : 2) * G.s; x.drawImage(m, 0, 0);
+  return cv;
+}
+function centroid(G, m) { // середина полосы — туда искры (холст свой, без чужих картинок: читать можно)
+  try {
+    const w = Math.max(1, Math.ceil(m.width / 4)), h = Math.max(1, Math.ceil(m.height / 4)), t = document.createElement('canvas'); t.width = w; t.height = h;
+    const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(m, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let sx = 0, sy = 0, sa = 0;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const a = d[(j * w + i) * 4 + 3]; if (a > 40) { sx += i * a; sy += j * a; sa += a; } }
+    t.width = t.height = 0;
+    if (!sa) return null;
+    return { x: G.x - G.P + (sx / sa + .5) * 4 / G.s, y: G.y - G.P + (sy / sa + .5) * 4 / G.s };
+  } catch (e) { return null; }
+}
+const HERO_BASE = { compact: 129.2, glass: 152, minimal: 152 }, HERO_TOP = 12;
+// герой: слои контура (красный, золото), чёрный силуэт, полосы, «жар» полос, вспышка новой, свет по силуэту
+function heroBuild(tr, vm) {
+  // рендер WG (вид 3/4): ствол смотрит вниз-влево — танк целиком над панелью, без захода на неё
+  const asset = !!tr.asset, base = HERO_BASE[LOOK] || 129.2, bh = asset ? base : Math.round(base * 1.36), lift = asset ? 0 : 36, bw = 380;
+  const W = tr.W, H = tr.H, k = Math.min((bw - 20) / W, (bh - lift) / H), dw = W * k, dh = H * k;
+  const G = { k, dw, dh, x: (bw - dw) / 2, y: HERO_TOP + bh - lift - dh, P: 18, s: bakeScale(), src: srcOf(tr) };
+  const key = vm.tk + '|' + LOOK + '|' + (asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|';
+  const el = document.createElement('div'); el.className = 'hz';
+  const inn = document.createElement('div'); inn.className = 'hin'; el.appendChild(inn);
+  const body = bkGet(key + 'b', () => bakeBody(G));
+  const olR = bkGet(key + 'r', () => bakeOutline(G, '#f16b65', 'rgba(237,81,75,.6)', body));
+  const olG = bkGet(key + 'g', () => bakeOutline(G, '#edbf60', 'rgba(237,180,77,.6)', body));
+  inn.append(olR, olG, body);
+  const mw = document.createElement('div'); mw.className = 'hz'; inn.appendChild(mw);  // полосы: тусклость (смерть)
+  const ml = document.createElement('div'); ml.className = 'hz'; mw.appendChild(ml);   // полосы: проявление на входе
+  let mc = null, hot = null, hotN = -1, sweep = null;
+  const pts = {};
   const api = {
-    ringPt, rings: R.length,
-    set(marks, prog, fx, edge) {
-      R.forEach((g, i) => {
-        const on = i < marks, nx = i === marks, hot = $('.hot', g), gl = $('.gl', g), cr = $('.cr', g), cho = $('.cho', g);
-        const hw = +cr.dataset.hw, up = +cr.dataset.up, pr = nx && !on ? clamp(prog, 0, 1) : 0;
-        const charge = p => { setA(cr, 'height', (2 * hw * p).toFixed(3)); setA(cr, 'y', (up < 0 ? hw - 2 * hw * p : -hw).toFixed(3)); };
-        setA(cho, 'stroke-opacity', !on && nx ? .95 : 0);
-        const was = g._on, ed = nx && !!edge, ho = on ? 1 : ed ? .45 : 0, go = on ? .8 : ed ? .35 : 0;
-        g._on = on;
-        if (on && !was && fx) this.lightUp(i);
-        else if (fx && ((was && !on) || ed !== !!g._ed)) { // погасло или полуогонь — 650 мс
-          const h0 = +(hot.getAttribute('opacity') || 0), g0 = +(gl.getAttribute('opacity') || 0);
-          tween(650, e => { setA(hot, 'opacity', lerp(h0, ho, e).toFixed(3)); setA(gl, 'opacity', lerp(g0, go, e).toFixed(3)); }, { key: hot, ease: EASE.out3 });
-        } else if (!(on && was && fx)) { setA(hot, 'opacity', ho); setA(gl, 'opacity', go); }
-        g._ed = ed;
-        const p0 = g._p == null ? pr : g._p; g._p = pr;
-        if (fx && Math.abs(p0 - pr) > 1e-4 && !on) tween(650, e => charge(lerp(p0, pr, e)), { key: cr, ease: EASE.out3 }); else { for (const t of TW) if (t.key === cr) TW.delete(t); charge(pr); }
-      });
+    el, inn, bh: bh + HERO_TOP, s: G.s, mk: -1, stripes: G.src.stripes, asset, t: 1, dv: 1,
+    setPal(t) { api.t = t; setS(olR, 'opacity', ((1 - t) * api.dv).toFixed(3)); setS(olG, 'opacity', (t * api.dv).toFixed(3)); },
+    setMarks(n, fx) { // n полос; fx и +1 — новая загорается
+      n = clamp(n | 0, 0, 3);
+      if (n === api.mk) return;
+      const up = fx && api.mk >= 0 && n === api.mk + 1;
+      api.mk = n;
+      const nc = n > 0 && G.src.stripes ? bkGet(key + 'm' + n, () => glowMarks(G, marksLayer(G, n, 0), false)) : null;
+      if (mc) mc.remove();
+      mc = nc; if (mc) ml.appendChild(mc);
+      if (hot) { hot.remove(); hot = null; hotN = -1; }
+      if (up) api.lightNew(n);
     },
-    lightUp(i) {
-      const g = R[i]; if (!g) return;
-      const hot = $('.hot', g), gl = $('.gl', g), fl = $('.fl', g); g._on = true;
+    marksIn(delay) { if (mc) { ml.style.opacity = '0'; tween(520, e => { ml.style.opacity = e >= 1 ? '' : e.toFixed(3); }, { ease: EASE.out2, delay, done: () => api.heat(.8) }); } },
+    heat(peak) { // полосы коротко вспыхивают
+      if (!mc || api.mk <= 0) return;
+      if (!hot || hotN !== api.mk) { if (hot) hot.remove(); hot = bkGet(key + 'h' + api.mk, () => glowMarks(G, marksLayer(G, api.mk, 0), true)); hot.className = 'hot'; hotN = api.mk; mw.appendChild(hot); }
+      flash(hot, peak, 760, .14);
+    },
+    pt(n) { // середина n-й полосы (координаты карточки)
+      if (pts[n] !== undefined) return pts[n];
+      let p = null;
+      if (G.src.stripes && n > 0) { const m = marksLayer(G, n, n - 1); p = centroid(G, m); m.width = m.height = 0; }
+      return (pts[n] = p || { x: G.x + dw * .3, y: G.y + dh * .22 });
+    },
+    lightNew(n) { // новая полоса: вспышка и «удар», потом остаётся гореть в слое полос
+      if (!G.src.stripes || n <= 0) return;
+      const nv = glowMarks(G, marksLayer(G, n, n - 1), true), p = api.pt(n);
+      nv.style.transformOrigin = `${(p.x - G.x + G.P).toFixed(1)}px ${(p.y - G.y + G.P).toFixed(1)}px`;
+      inn.appendChild(nv);
       tween(950, (e, k) => {
-        setA(hot, 'opacity', Math.min(1, k * 3).toFixed(3));
-        setA(fl, 'opacity', (k >= 1 ? 0 : k < .14 ? k / .14 : 1 - EASE.out2((k - .14) / .86)).toFixed(3));
-        const s = k < .2 ? lerp(.6, 1.45, k / .2) : lerp(1.45, 1, EASE.out3((k - .2) / .8));
-        setA(gl, 'opacity', (k < .25 ? lerp(0, 1, k / .25) : lerp(1, .8, (k - .25) / .75)).toFixed(3));
-        gl.style.transform = k >= 1 ? '' : `scale(${s.toFixed(3)})`; fl.style.transform = k >= 1 ? '' : `scale(${(1 + .3 * (1 - k)).toFixed(3)})`;
-      }, { key: hot, ease: EASE.lin });
-      if (lf) flash(lf, .95, 750, .12);
+        nv.style.opacity = (k >= 1 ? 0 : k < .14 ? k / .14 : 1 - EASE.out2((k - .14) / .86)).toFixed(3);
+        nv.style.transform = k >= 1 ? '' : `scale(${(k < .2 ? lerp(1, 1.18, k / .2) : lerp(1.18, 1, EASE.out3((k - .2) / .8))).toFixed(3)})`;
+      }, { ease: EASE.lin, done: () => nv.remove() });
     },
-    heat(peak) { if (heatEl) flash(heatEl, peak, 760, .14); if (lf) flash(lf, .4, 620, .15); },
-    pop(i) { // кольцо крупно (×2,4) и обратно на ствол — 0,9 с, в конце атрибут снимаем
-      const g = R[i]; if (!g) return;
-      const cr = $('.cr', g), cx = +cr.getAttribute('x') + +cr.getAttribute('width') / 2;
-      tween(900, (e, k) => {
-        if (k >= 1) { g.removeAttribute('transform'); return; }
-        const z = k < .3 ? lerp(1, 2.4, EASE.out3(k / .3)) : lerp(2.4, 1, EASE.inOut((k - .3) / .7));
-        setA(g, 'transform', `translate(${cx.toFixed(3)} 0) scale(${z.toFixed(3)}) translate(${(-cx).toFixed(3)} 0)`);
-      }, { key: g, ease: EASE.lin });
+    sweep() { // один проход света по силуэту (вышли в плюс)
+      if (!sweep) { sweep = bkGet(key + 'w', () => bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body)); sweep.style.opacity = '0'; inn.insertBefore(sweep, mw); }
+      const sw = sweep;
+      tween(950, (e, k) => {
+        if (k >= 1) { sw.style.opacity = '0'; sw.style.clipPath = ''; return; }
+        const x = e * 120 - 20; sw.style.opacity = Math.sin(Math.PI * k).toFixed(3);
+        sw.style.clipPath = `inset(0 ${Math.max(0, 80 - x).toFixed(1)}% 0 ${Math.max(0, x).toFixed(1)}%)`;
+      }, { key: sw, ease: EASE.out3 });
     },
-    dim(i) { const g = R[i]; if (!g) return; g._on = false; setA($('.hot', g), 'opacity', 0); setA($('.gl', g), 'opacity', 0); },
+    dim(v, fx) { // смерть и «вне зачёта»: гаснут контур, свечение и полосы, силуэт остаётся чёрным
+      const now = api.dv, put = d => { api.dv = d; api.setPal(api.t); setS(mw, 'opacity', d >= 1 ? '' : d.toFixed(3)); };
+      if (Math.abs(now - v) < .01) return;
+      for (const t of TW) if (t.key === mw) TW.delete(t);
+      if (!fx) { put(v); return; }
+      tween(400, e => put(lerp(now, v, e)), { key: mw, ease: EASE.lin });
+    },
   };
   return api;
 }
-// герой: canvas + SVG (обводка, кольца, лупа)
-function heroBuild(tr, o) {
-  const id = 'h' + (++UID), pad = o.pad || 44, W = tr.W, H = tr.H, b = tr.b || { ok: false };
-  const k = Math.min(o.tw / W, o.th / H), bx = o.x + (o.tw - W * k) * o.ax, by = o.y + (o.th - H * k) * o.ay;
-  const cw = o.w + 2 * pad, ch = o.h + 2 * pad, X = x => pad + bx + x * k, Y = y => pad + by + y * k;
-  const ok = !!b.ok && !o.noRings, u = b.u || [-1, 0], w = b.w || 0;
-  const ang = Math.atan2(-u[1], -u[0]) * 180 / Math.PI, upSign = Math.cos(ang * Math.PI / 180) > 0 ? -1 : 1;
-  const far = ok ? b.rings[2].s + b.rings[2].rw / 2 : 0, sC = ok && o.R ? Math.max(far * .5, far - (o.R / (o.Z * k)) * .88) : 0;
-  const L = ok && o.R ? { x: X(b.tip[0] - u[0] * sC), y: Y(b.tip[1] - u[1] * sC), R: o.R, Z: o.Z } : null;
-  const G = { tr, k, bx, by, pad, cw, ch, L, ok, far, dead: !!o.dead };
-  const el = document.createElement('div'); el.className = 'hero';
-  el.style.cssText = `left:${-pad}px;top:${-pad}px;width:${cw}px;height:${ch}px`;
-  let s = bakeScale(), cv = bake(G, G.dead, s); el.appendChild(cv);
-  const px = v => (v / k).toFixed(3), tank = `translate(${(pad + bx).toFixed(2)} ${(pad + by).toFixed(2)}) scale(${k.toFixed(5)})`;
-  const zoom = L ? `translate(${L.x.toFixed(2)} ${L.y.toFixed(2)}) scale(${L.Z}) translate(${(-L.x).toFixed(2)} ${(-L.y).toFixed(2)}) ` : '';
-  let rings = '';
-  if (ok) b.rings.forEach((r, i) => {
-    const hw = r.w / 2 + .16 * w, rw = r.rw * 1.12;
-    rings += ringG(id, i, ringPath(r.s, rw, hw, .2), ringPath(r.s, rw * 2.8, hw * 1.6, .2), { x: r.s - rw, y: upSign < 0 ? hw : -hw, w: rw * 2, hw, up: upSign }, [px(.7), px(.9), px(.6)]);
-  });
-  const heatTo = ok ? far + 2.4 * w : 0;
-  el.insertAdjacentHTML('beforeend', `<svg xmlns="${NS}" width="${cw}" height="${ch}" viewBox="0 0 ${cw} ${ch}"><defs>
-    <linearGradient id="${id}rim" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="#ffd66b"/><stop offset="1" stop-color="#e08c0e"/></linearGradient>
-    <linearGradient id="${id}ol" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}"><stop offset="0" stop-color="#fff1cc"/><stop offset=".4" stop-color="#ffd66b"/><stop offset="1" stop-color="#d48a10"/></linearGradient>
-    <linearGradient id="${id}rimf" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${H}"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity=".55"/><stop offset=".85" stop-color="#fff" stop-opacity="0"/></linearGradient>
-    <mask id="${id}rm" maskUnits="userSpaceOnUse" x="-20" y="-20" width="${W + 40}" height="${H + 40}"><rect x="-20" y="-20" width="${W + 40}" height="${H + 40}" fill="url(#${id}rimf)"/></mask>
-    <clipPath id="${id}clip"><path d="${tr.d}" clip-rule="evenodd"/></clipPath>
-    ${ringDefs(id, upSign)}
-    <radialGradient id="${id}heat"><stop offset="0" stop-color="#fff0c0" stop-opacity=".9"/><stop offset=".6" stop-color="#f5a524" stop-opacity=".35"/><stop offset="1" stop-color="#c98512" stop-opacity="0"/></radialGradient>
-    ${L ? `<mask id="${id}nl" maskUnits="userSpaceOnUse" x="0" y="0" width="${cw}" height="${ch}"><rect width="${cw}" height="${ch}" fill="#fff"/><circle cx="${L.x}" cy="${L.y}" r="${L.R + 1.5}" fill="#000"/></mask>
-    <clipPath id="${id}lc"><circle cx="${L.x}" cy="${L.y}" r="${L.R}"/></clipPath>
-    <linearGradient id="${id}lb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1cc"/><stop offset=".45" stop-color="#ffd66b"/><stop offset="1" stop-color="#e08c0e"/></linearGradient>` : ''}
-  </defs>
-  <g ${L ? `mask="url(#${id}nl)"` : ''}><g transform="${tank}">
-    <g id="${id}rimg"><path class="rim" d="${tr.d}" fill="none" stroke="url(#${id}rim)" stroke-width="${px(G.dead ? 1.1 : 2.3)}" stroke-linejoin="round" mask="url(#${id}rm)" clip-path="url(#${id}clip)" opacity="${G.dead ? .3 : 1}"/>
-      <path class="ol" d="${tr.d}" fill="none" stroke="url(#${id}ol)" stroke-width="${px(G.dead ? .9 : 1.6)}" stroke-linejoin="round" opacity="${G.dead ? .35 : .95}"/></g>
-    ${ok ? `<g id="${id}bar" class="bar" transform="translate(${b.tip[0].toFixed(2)} ${b.tip[1].toFixed(2)}) rotate(${ang.toFixed(3)})" opacity="${G.dead ? .6 : 1}">
-      <path class="heat" d="M${-.5 * w} ${-1.05 * w}L${heatTo} ${-1.05 * w}L${heatTo} ${1.05 * w}L${-.5 * w} ${1.05 * w}Z" fill="url(#${id}heat)" opacity="0"/>${rings}</g>` : ''}
-  </g></g>
-  ${L ? `<g class="lens"><g clip-path="url(#${id}lc)"><use href="#${id}rimg" transform="${zoom}${tank}"/>${ok ? `<use href="#${id}bar" transform="${zoom}${tank}"/>` : ''}</g>
-    <circle cx="${L.x}" cy="${L.y}" r="${L.R - 2.6}" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1"/>
-    <circle cx="${L.x}" cy="${L.y}" r="${L.R + 1.7}" fill="none" stroke="rgba(0,0,0,.7)" stroke-width="1.4"/>
-    <circle cx="${L.x}" cy="${L.y}" r="${L.R}" fill="none" stroke="url(#${id}lb)" stroke-width="2.4"/>
-    <path d="${arc(L.x, L.y, L.R - 5.5, 198, 258)}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2" stroke-linecap="round"/>
-    <path d="${arc(L.x, L.y, L.R - 5.5, 268, 280)}" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
-    <circle class="lf" cx="${L.x}" cy="${L.y}" r="${L.R}" fill="none" stroke="#fff" stroke-width="3" opacity="0"/></g>` : ''}</svg>`);
-  const svg = $('svg', el);
-  // точка кольца i на экране (в лупе — увеличенная)
-  const ringPt = i => {
-    const r = b.rings[i], px0 = X(b.tip[0] - u[0] * r.s), py0 = Y(b.tip[1] - u[1] * r.s);
-    return L ? { x: L.x + L.Z * (px0 - L.x) - pad, y: L.y + L.Z * (py0 - L.y) - pad } : { x: px0 - pad, y: py0 - pad };
-  };
-  const api = ok ? ringAPI(svg, ringPt, $('.lf', svg), $('.heat', svg)) : { rings: 0, set() {}, lightUp() {}, heat() {}, ringPt: () => ({ x: 0, y: 0 }) };
-  api.el = el; api.ok = ok; api.L = L; api.s = s; api.dead = G.dead; api.o = o;
-  // смерть — серый кадр за 400 мс
-  api.redead = (dead, fx) => {
-    if (G.dead === !!dead) return;
-    G.dead = !!dead; api.dead = G.dead;
-    const nv = bake(G, G.dead, s), old = cv; cv = nv;
-    const rim = $('.rim', svg), bar = $('.bar', svg);
-    if (rim) { setA(rim, 'stroke-width', px(G.dead ? 1.1 : 2.3)); setA(rim, 'opacity', G.dead ? .3 : 1); }
-    const ol = $('.ol', svg); if (ol) { setA(ol, 'stroke-width', px(G.dead ? .9 : 1.6)); setA(ol, 'opacity', G.dead ? .35 : .95); }
-    if (bar) setA(bar, 'opacity', G.dead ? .6 : 1);
-    if (!fx) { el.replaceChild(nv, old); return; }
-    nv.style.opacity = '0'; el.insertBefore(nv, svg);
-    tween(400, e => { nv.style.opacity = e >= 1 ? '' : e.toFixed(3); }, { ease: EASE.lin, done: () => old.remove() });
-  };
-  api.rebake = ns => { s = ns; api.s = ns; const nv = bake(G, G.dead, s); el.replaceChild(nv, cv); cv = nv; };
-  return api;
+function heroMount(c, vm, late) {
+  const h = HERO.get(vm.tk), tr = h && h.tr;
+  if (!tr) { if (h && h.err) tog(c.el, 'nohero', true); return; }
+  tog(c.el, 'nohero', false); tog(c.el, 'fb', !tr.asset);
+  const H = heroBuild(tr, vm);
+  setS(c.r.hero, 'height', H.bh.toFixed(1) + 'px');
+  c.r.hero.appendChild(H.el); c.hero = H;
+  H.setPal(c.pal == null ? 1 : c.pal);
+  H.setMarks(heroMarks(vm), false);
+  if (vm.low || (vm.view === 'bt' && vm.dead && !vm.ended) || vm.kind === 'offmode' || vm.kind === 'replay') H.dim(.3, false);
+  if (late) slideIn(H.el, 500, 36, 0, 2);
 }
-// значок-ствол: нет картинки или ствола
-function badgeBuild(x, y) {
-  const id = 'g' + (++UID), cyc = 16, S = [30, 46, 62];
-  let rings = '';
-  S.forEach((s, i) => { const p = ringPath(s, 12, 13, 0); rings += ringG(id, i, p, ringPath(s, 30, 20, 0), { x: s - 12, y: 13, w: 24, hw: 13, up: -1 }, [.8, 1, .7]); });
-  const el = document.createElement('div'); el.className = 'hero';
-  el.style.cssText = `left:${x}px;top:${y}px;width:170px;height:34px`;
-  el.innerHTML = `<svg xmlns="${NS}" width="170" height="34" viewBox="0 0 170 34"><defs>
-    <linearGradient id="${id}tb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2b36"/><stop offset="1" stop-color="#121219"/></linearGradient>
-    <linearGradient id="${id}rm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd66b"/><stop offset="1" stop-color="#e08c0e"/></linearGradient>${ringDefs(id, -1)}
-    <radialGradient id="${id}heat"><stop offset="0" stop-color="#fff0c0" stop-opacity=".9"/><stop offset=".6" stop-color="#f5a524" stop-opacity=".35"/><stop offset="1" stop-color="#c98512" stop-opacity="0"/></radialGradient></defs>
-    <rect x="12" y="${cyc - 11}" width="150" height="22" rx="3" fill="url(#${id}tb)" stroke="url(#${id}rm)" stroke-width="1.4"/>
-    <rect x="2" y="${cyc - 15}" width="16" height="30" rx="3" fill="url(#${id}tb)" stroke="url(#${id}rm)" stroke-width="1.4"/>
-    <rect class="heat" x="0" y="0" width="90" height="34" fill="url(#${id}heat)" opacity="0"/>
-    <g transform="translate(0 ${cyc})">${rings}</g></svg>`;
-  const api = ringAPI($('svg', el), i => ({ x: x + S[i], y: y + cyc }), null, $('.heat', el));
-  api.el = el; api.ok = true; api.L = null; api.badge = true;
-  return api;
-}
+const heroMarks = vm => (vm.view === 'hg' ? (vm.low ? 0 : vm.marks || 0) : vm.ring ? vm.ring.marks : vm.marks || 0);
 
 // ===== 8. Вид =====
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-const CLS = { lightTank: ['ЛТ', 'c-lt'], mediumTank: ['СТ', 'c-st'], heavyTank: ['ТТ', 'c-tt'], 'AT-SPG': ['ПТ', 'c-pt'], SPG: ['САУ', 'c-spg'] };
+const CLS = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
+const LOOK = (v => (['glass', 'compact', 'minimal'].indexOf(v) >= 0 ? v : 'compact'))(String(Q.get('look') || '').toLowerCase());
+const CHART_FULL = String(Q.get('chart') || '').toLowerCase() === 'full';
+let EXP = CHART_FULL || ST.get('mk2:chart') === 1;  // «Подробнее» раскрыт (своё, у каждого зрителя)
 const MC = document.createElement('canvas').getContext('2d');
-// ширины — measureText (rect под zoom неоднозначен)
 function textW(s, font, ls = 0) { MC.font = font; return MC.measureText(String(s)).width + ls * String(s).length; }
 function chipsW(lvl, cls) {
-  let w = 5;
-  if (ROMAN[lvl]) w += 16 + textW(ROMAN[lvl], '900 italic 12px Montserrat', .36) + 6;
-  if (CLS[cls]) w += 14 + textW(CLS[cls][0], '800 11px Inter', .66) + 6;
+  let w = 0;
+  if (ROMAN[lvl]) w += textW(ROMAN[lvl], '900 italic 11.4px Montserrat') + 13.7 + 7.6;
+  if (CLS[cls] && LOOK !== 'minimal') w += textW(CLS[cls], '700 10.3px Inter') + 12 + 7.6;
   return w;
 }
-function fitName(name, short, lvl, cls) { // 19 → 17 → 15,5 px, короткое имя, многоточие
-  const avail = 226 - chipsW(lvl, cls);
-  for (const t of name === short || !short ? [name] : [name, short]) for (const px of [19, 17, 15.5]) if (textW(t, `900 italic ${px}px Montserrat`, -.015 * px) <= avail) return { txt: t, px };
-  return { txt: short || name, px: 15.5 };
+function fitName(name, short, lvl, cls) { // 16,7 → 15 → 13,5 px, короткое имя, многоточие
+  const avail = 336 - chipsW(lvl, cls) - 4;
+  for (const t of name === short || !short ? [name] : [name, short]) for (const px of [16.7, 15, 13.5]) if (textW(t, `900 italic ${px}px Montserrat`, -.57) <= avail) return { txt: t, px };
+  return { txt: short || name, px: 13.5 };
 }
-const chipsHTML = vm => (ROMAN[vm.lvl] ? `<span class="tier"><span>${ROMAN[vm.lvl]}</span></span>` : '') + (CLS[vm.cls] ? `<span class="cls ${CLS[vm.cls][1]}">${CLS[vm.cls][0]}</span>` : '');
-const chipsTab = (list, fx) => ({ key: list.map(c => c.join(':')).join('|'), fx: fx || 'bump', html: list.map(([c, t]) => `<span class="chipst ${c}"><span>${esc(t)}</span></span>`).join('') });
-const stampTab = t => ({ key: 'stamp:' + t, fx: 'slam', stamp: true, html: `<span class="stamp"><span>${esc(t)}</span></span>` });
+const vehHTML = vm => `<div class="vehicle">${ROMAN[vm.lvl] ? `<span class="tier">${ROMAN[vm.lvl]}</span>` : ''}${CLS[vm.cls] ? `<span class="class">${CLS[vm.cls]}</span>` : ''}<span class="name" style="font-size:${vm.nameFit.px}px">${esc(vm.nameFit.txt)}</span></div>`;
 const fmtBig = (v, rough) => (rough ? fP(v, 1) : fP(v));
+const hhmm = t => { if (!t) return '—'; const d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+// бои этого игрового дня — «сессия»: дельта за сессию и цвет последнего боя
+function sessOf(rec) {
+  const now = wall(), es = rec.hist.filter(e => e.P1 != null && e.t && MO.sameDay(e.t, now, M.lesta));
+  if (!es.length) return null;
+  const f = es[0], z = es[es.length - 1];
+  const lastD = z.gap ? (z.d != null ? +z.d : null) : z.P0 != null ? z.P1 - z.P0 : null;
+  return { d: f.P0 != null ? Math.round((z.P1 - f.P0) * 100) / 100 : null, n: es.length, lastD };
+}
 
 // ---- модели вида ----
 function hgVM() {
@@ -1199,8 +1217,13 @@ function hgVM() {
   const lvl = +(hv && hv.level) || rec.lvl || 0, cls = (hv && hv.class) || rec.cls || '';
   const vm = { view: 'hg', tag, tk, name, short, lvl, cls, nameFit: fitName(name, short, lvl, cls) };
   const after = M.after && tagKey(M.after.tag) === tk && wall() - M.after.at < AFTER_MS ? M.after : null;
-  vm.tab = hgTab(after, M.queue);
-  if (lvl > 0 && lvl < 5) { vm.low = true; vm.sub = 'low'; vm.key = 'hg|low|' + tk; return vm; }
+  const conf = after && after.state === 'confirmed';
+  vm.ribbon = after ? (M.queue ? 'ИТОГ БОЯ · В ОЧЕРЕДИ' : 'ОТМЕТКИ · ИТОГ БОЯ') : 'ОТМЕТКИ НА СТВОЛЕ';
+  vm.status = conf && after.up ? { cls: 'stamp', t: `★ ${after.mk}-Я ОТМЕТКА ПОЛУЧЕНА` }
+    : conf ? (after.dP >= .005 ? { i: '▲', t: 'БОЙ В ПЛЮС' } : after.dP <= -.005 ? { i: '▼', t: 'БОЙ В МИНУС' } : { i: '◆', t: 'БЕЗ ИЗМЕНЕНИЙ' })
+    : after ? { cls: 'wait', t: 'ЗА БОЙ ≈ ' + fD(after.dP) + '%' }
+    : M.queue ? { cls: 'wait', t: 'В ОЧЕРЕДИ' } : null;
+  if (lvl > 0 && lvl < 5) { vm.low = true; vm.sub = 'low'; vm.res = 'plus'; vm.status = M.queue ? vm.status : { cls: 'mut', t: 'ВНЕ ЗАЧЁТА' }; vm.key = 'hg|low|' + tk; return vm; }
   const base = baseline(tag, rec), cvE = CURVES.get(tk), cv = cvE || null;
   const mk = MO.marksOf(rec, base ? base.P0 : null);
   vm.marks = mk.n; vm.sure = mk.sure; vm.base = base;
@@ -1211,23 +1234,28 @@ function hgVM() {
     vm.sub = n >= 3 ? 'max' : 'ok';
     vm.big = { v: P, ap: !(base.exact || base.src === 'result'), max: n >= 3 && P >= 95 };
     if (n >= 3) {
-      if (P >= 95) { vm.s1 = '<span class="g">3 отметки из 3</span>'; vm.s2 = `запас над 95%: <b>${fP(P - 95)}%</b>`; }
-      else { vm.s1 = '<b>3 отметки из 3</b>'; vm.s2 = `до 95% — <em>ещё ${fP(95 - P)}%</em>`; }
-    } else { vm.s1 = `<b>${n} ${MO.marksWord(n)} из 3</b>`; vm.s2 = `до ${MO.ordG(n + 1)} — <em>ещё ${fP(MO.T[n] - P)}%</em>`; }
+      vm.s1 = 'Все 3 отметки получены';
+      vm.s2 = P >= 95 ? `запас над 95%: <em>${fP(P - 95)}%</em>` : `до 95% — <em>ещё ${fP(95 - P)}%</em>`;
+    } else { vm.s1 = `${n} ${MO.marksWord(n)} из 3`; vm.s2 = `до ${MO.ordG(n + 1)} — <em>ещё ${fP(MO.T[n] - P)}%</em>`; }
   }
   vm.prog = MO.prog(vm.marks, base ? base.P0 : 0);
-  vm.okEdge = !!(vm.big && vm.big.max) || !!(after && after.up);
+  const ss = sessOf(rec);
+  vm.delta = after ? { v: after.dP, n: conf ? 'итог боя' : 'итог боя ≈' } : ss && ss.d != null && !vm.big.none ? { v: ss.d, n: 'за сессию' } : null;
+  vm.res = after ? (after.dP <= -.005 ? 'minus' : 'plus') : ss && ss.lastD != null && ss.lastD <= -.005 ? 'minus' : 'plus';
 
   const pts = rec.hist.filter(e => e.P1 != null).slice(-20).map(e => ({
-    P1: +e.P1, P0: e.P0 != null ? +e.P0 : null, gap: !!e.gap, solid: !!(e.exact || e.src === 'res'),
+    P1: +e.P1, P0: e.P0 != null ? +e.P0 : null, gap: !!e.gap, solid: !!(e.exact || e.src === 'res'), t: e.t || 0,
     d: e.gap ? (e.d != null ? +e.d : null) : e.P0 != null ? Math.round((e.P1 - e.P0) * 100) / 100 : null }));
   vm.pts = pts; vm.nextT = vm.marks < 3 ? MO.T[vm.marks] : null;
-  vm.secLabel = pts.length >= 2 ? `${pts.length} ${MO.battlesWord(pts.length)} · ± за бой` : 'Последние бои';
-  if (pts.length >= 2) {
-    const a = pts[0].P0 != null ? pts[0].P0 : pts[0].P1, z = pts[pts.length - 1].P1, d = Math.round((z - a) * 100) / 100;
-    vm.trend = `${fP(a)} → ${fP(z)} <span class="${d >= 0 ? 'g' : 'r'}">${fD(d)}</span>`;
-  } else vm.trend = '';
-  vm.chartKey = pts.length >= 2 ? pts.map(p => p.P1 + ':' + p.d + (p.solid ? 's' : 'h') + (p.gap ? 'g' : '')).join(',') + '|' + vm.nextT : 'e' + pts.length + ':' + (pts[0] ? pts[0].d : '') + ':' + (base ? Math.round(base.A0) : '');
+  vm.secLabel = pts.length >= 2 ? `━ ${pts.length} ${MO.battlesWord(pts.length).toUpperCase()}` : '━ ПОСЛЕДНИЕ БОИ';
+  vm.trend = pts.length >= 2 ? `${fP(pts[0].P0 != null ? pts[0].P0 : pts[0].P1)} → ${fP(pts[pts.length - 1].P1)}` : '';
+  // подробно: последние 10 боёв, свежие сверху; неизвестное и оценка — «—»
+  vm.rows = rec.hist.slice(-10).reverse().map(e => {
+    const est = !(e.exact || e.src === 'res'), d = e.gap ? (e.d != null ? +e.d : null) : e.P1 != null && e.P0 != null ? Math.round((e.P1 - e.P0) * 100) / 100 : null;
+    return { w: e.gap ? `${e.gap} ${MO.battlesWord(e.gap)} без окна` : e.map || hhmm(e.t), C: e.gap || e.C == null ? null : +e.C, P0: e.P0 != null ? +e.P0 : null, P1: est || e.P1 == null ? null : +e.P1, d: est ? null : d };
+  });
+  vm.chartKey = (pts.length >= 2 ? pts.map(p => p.P1 + ':' + p.d + (p.solid ? 's' : 'h') + (p.gap ? 'g' : '')).join(',') + '|' + vm.nextT : 'e' + pts.length + ':' + (pts[0] ? pts[0].d : '') + ':' + (base ? Math.round(base.A0) : ''))
+    + '|' + vm.rows.map(r => r.w + ':' + r.C + ':' + r.P1).join(',');
   vm.empty = pts.length >= 2 ? null : pts.length === 1
     ? { b: 'Первый бой записан' + (pts[0].d != null ? ': ' + fD(pts[0].d) + '%' : ''), t: 'График наберётся за несколько боёв. Средний урон+помощь сейчас — ' + fI(base ? base.A0 : 0) + '.' }
     : { b: 'Здесь будет прогресс', t: 'После каждого случайного боя на этом танке — точка на графике: сколько процентов прибавил или потерял.' };
@@ -1235,7 +1263,7 @@ function hgVM() {
   vm.tiles = [];
   if (base && (vm.sub === 'ok' || vm.sub === 'max')) {
     let kn = cv ? cv.kn : null, d = 0;
-    if (kn) { const dl = MO.delta(kn, base.A0, base.P0, base.sameDay); if (dl.est) { const e = MO.fitEst([[base.A0, base.P0]]); kn = e ? e.kn : kn; } else d = dl.d; }
+    if (kn) { const dl = MO.delta(kn, base.A0, base.P0, base.sameDay, cv.src); if (dl.est) { const e = MO.fitEst([[base.A0, base.P0]]); kn = e ? e.kn : kn; } else d = dl.d; }
     vm.tiles = MO.plan({ kn, A0: base.A0, P0: base.P0, d, marks: vm.marks, b: base.b0 });
   }
   vm.tilesKey = vm.tiles.map(t => t.label + ':' + t.v + (t.hot ? '*' : '')).join('|');
@@ -1244,48 +1272,45 @@ function hgVM() {
   vm.key = 'hg|' + (vm.big.none ? 'none' : 'val') + '|' + tk;
   return vm;
 }
-function hgTab(after, queue) {
-  if (queue) return chipsTab([['brand', 'ОТМЕТКИ'], ['wait', 'В ОЧЕРЕДИ']], 'pop');
-  if (after) {
-    if (after.state === 'pending') return chipsTab([['brand', 'ОТМЕТКИ'], ['wait', 'ЗА БОЙ ≈ ' + fD(after.dP) + '%']], 'pop');
-    if (after.up) return stampTab(`★ ${after.mk}-Я ОТМЕТКА ПОЛУЧЕНА`);
-    return chipsTab([['brand', 'ОТМЕТКИ'], [after.dP >= .005 ? 'ok' : after.dP <= -.005 ? 'dn' : 'mut', 'ЗА БОЙ ' + fD(after.dP) + '%']]);
-  }
-  return chipsTab([['brand', 'ОТМЕТКИ НА СТВОЛЕ']]);
-}
 function btVM() {
   const b = bt, tk = tagKey(b.tag), g = b.goal || { type: 'none' };
   const ended = b.done || b.period === 'AFTERBATTLE', dead = !b.alive, start = b.period !== 'BATTLE';
   const vm = { view: 'bt', tag: b.tag, tk, kind: M.replay ? 'replay' : !b.counted ? 'offmode' : !b.base ? 'nobase' : !b.kn ? 'avg' : 'main', ended, dead };
+  const name = b.name || tk, short = b.short || name;
+  Object.assign(vm, { name, short, lvl: b.level || 0, cls: b.cls || '', nameFit: fitName(name, short, b.level || 0, b.cls || ''), marks: b.marks || 0 });
   vm.sub = vm.kind === 'replay' || vm.kind === 'offmode' ? vm.kind : ended ? 'ended' : vm.kind === 'nobase' ? 'nobase' : dead ? 'dead' : start ? 'start' : 'live';
   vm.key = ['bt', vm.kind, tk, g.type, g.T || 0].join('|');
-  if (vm.kind === 'replay') { vm.tab = chipsTab([['mut', 'ЗАПИСЬ БОЯ']]); vm.title = 'Это запись боя'; vm.text = 'Отметки в записях не меняются'; return vm; }
-  if (vm.kind === 'offmode') { vm.tab = chipsTab([['mut', 'ВНЕ ЗАЧЁТА']]); vm.title = 'Отметки не меняются'; vm.text = 'Только случайные бои на V–XI уровне'; return vm; }
+  vm.res = 'plus'; vm.status = null;
+  if (vm.kind === 'replay') { vm.ribbon = 'ЗАПИСЬ БОЯ'; vm.title = 'Это запись боя'; vm.text = 'Отметки в записях не меняются'; return vm; }
+  if (vm.kind === 'offmode') { vm.ribbon = 'ВНЕ ЗАЧЁТА'; vm.title = 'Отметки не меняются'; vm.text = 'Только случайные бои на V–XI уровне'; return vm; }
   const L = b.L, C = b.C, A0 = b.base ? b.base.A0 : 0, sec = b.cross === 'secure';
   const star = g.type === 'mark' ? `★ ${g.n}-Я ОТМЕТКА` : '★ +1% ЗА БОЙ';
-  vm.tab = ended ? chipsTab([['ok', 'БОЙ ОКОНЧЕН' + (sec ? ' · ' + (g.type === 'mark' ? star : '★ +1%') : '')]]) : sec ? stampTab(star)
-    : dead ? chipsTab([['mut', 'УНИЧТОЖЕН']]) : chipsTab([['bt', start ? 'НАЧАЛО БОЯ' : 'В БОЮ']]);
+  vm.star = star;
+  vm.ribbon = ended ? 'БОЙ ОКОНЧЕН' : dead ? 'УНИЧТОЖЕН' : start ? 'НАЧАЛО БОЯ' : 'ОТМЕТКИ · В БОЮ';
   vm.C = C; vm.dmg = b.dmg; vm.ast = b.ast; vm.cross = b.cross; vm.goal = g; vm.partial = !!b.partial;
-  vm.edge = sec || (ended && (!L || L.dP == null || L.dP >= 0)) ? 'ok' : ended ? '' : 'bt';
   if (vm.kind === 'nobase') {
-    vm.label = 'Урон + помощь'; vm.big = { v: C, int: true }; vm.dnote = '';
+    vm.big = { v: C, int: true }; vm.dsmall = 'урон + помощь';
     vm.foot = 'Нет данных досье — прогноз появится после первого боя с окном';
-    vm.ring = { marks: 0, prog: 0, edge: false };
+    vm.ring = { marks: b.marks || 0, prog: 0, edge: false };
     return vm;
   }
-  vm.even = A0; vm.maxC = g.maxC || Math.ceil(Math.max(A0 * 1.6, 1000));
-  vm.label = ended ? 'Итог боя' : 'После боя будет';
+  vm.even = g.even != null ? g.even : A0; vm.maxC = g.maxC || Math.ceil(Math.max(A0 * 1.6, 1000)); // «в ноль» — где % не падает (без привязки это не A0)
+  const ev = vm.even;
+  let zero;
   if (vm.kind === 'avg') { // кривой нет — средний и «в ноль»
     const d = Math.round(L.A1r - A0);
-    vm.label = ended ? 'Средний за бой' : 'Средний после боя';
-    vm.big = { v: L.A1r, int: true }; vm.dP = d; vm.dcls = d >= 1 ? 'up' : d <= -1 ? 'dn' : 'zero'; vm.dtxt = (d >= 1 ? '+' : d <= -1 ? '−' : '±') + fI(Math.abs(d));
-    vm.dnote = C < A0 ? 'пока в минусе' : 'в плюсе';
+    vm.big = { v: L.A1r, int: true }; vm.dP = d; vm.dtxt = (d >= 1 ? '+' : d <= -1 ? '−' : '±') + fI(Math.abs(d));
+    vm.dsmall = ended ? 'средний за бой' : 'средний после боя'; zero = Math.abs(d) < 1;
   } else {
     vm.big = { v: L.P1, rough: L.rough, ap: L.rough }; vm.dP = L.dP; vm.band = L.bandText;
-    vm.dcls = L.dP >= .005 ? 'up' : L.dP <= -.005 ? 'dn' : 'zero'; vm.dtxt = fD(L.dP) + '%';
-    vm.dnote = L.dP <= -.005 ? 'пока в минусе' : L.dP >= .005 ? 'в плюсе' : 'ровно в ноль';
+    vm.dtxt = fD(L.dP) + '%'; vm.dsmall = ended ? 'итог боя ≈' : 'прогноз за бой'; zero = Math.abs(L.dP) < .005;
   }
-  // нижняя строка — по ситуации
+  const minus = C < ev;
+  vm.res = minus ? 'minus' : 'plus';                  // золото — как только набрали «в ноль»
+  vm.status = sec ? { cls: 'stamp', t: star }
+    : ended ? (minus ? { i: '▼', t: 'БОЙ В МИНУС' } : zero ? { i: '◆', t: 'БЕЗ ИЗМЕНЕНИЙ' } : { i: '▲', t: 'БОЙ В ПЛЮС' })
+    : minus ? { i: '▼', t: 'ПОКА В МИНУСЕ' } : zero ? { i: '◆', t: 'ВЫШЛИ В НОЛЬ' } : { i: '▲', t: 'УЖЕ В ПЛЮСЕ' };
+  // строка цели — по ситуации (тексты v1)
   const gn = g.type === 'mark' ? g.T + '%' : '+1%';
   let ft;
   if (ended) ft = vm.kind === 'avg' ? `За бой средний <b>${vm.dtxt}</b> · точная цифра придёт с результатом боя`
@@ -1294,21 +1319,22 @@ function btVM() {
   else if (sec && g.type === 'mark') ft = `<span class="g">${MO.ord(g.n)} отметка будет!</span> Запас сверху: <b>${fD(L.over)}%</b>`;
   else if (sec) ft = '<span class="g">Сильный бой: +1% и больше!</span> Дальше — только плюс';
   else if (g.type === 'mark' && (b.cross === 'edge' || (L.left === 0 && C > 0))) ft = `На грани ${MO.ordG(g.n)} отметки — для запаса ещё <b>${fI(L.leftSafe)}</b>`;
-  else if (g.type === 'none') ft = C < A0 ? `До «в ноль» ещё <b>${fI(L.leftEven)}</b>` : 'В плюсе — процент растёт с каждым попаданием';
-  else if (C < A0) ft = `До «в ноль» ещё <b>${fI(L.leftEven)}</b> · до ${gn} — <b>${fI(L.left)}</b>`;
+  else if (g.type === 'none') ft = C < ev ? `До «в ноль» ещё <b>${fI(L.leftEven)}</b>` : 'В плюсе — процент растёт с каждым попаданием';
+  else if (C < ev) ft = `До «в ноль» ещё <b>${fI(L.leftEven)}</b> · до ${gn} — <b>${fI(L.left)}</b>`;
   else ft = `До ${g.type === 'mark' ? g.to : '+1%'} ещё <b>${fI(L.left)}</b> урона+помощи`;
   vm.foot = ft;
   vm.extra = vm.kind === 'avg' ? 'Пороги недоступны — показываем средний' : '';
-  // цель-отметка: заряд уроном
+  vm.te = `В НОЛЬ <b>${fI(ev)}</b>`; vm.tn = g.type !== 'none' ? `${esc(g.label)} <b>${fI(g.total)}</b>` : '';
+  // полосы на стволе: цель-отметка с запасом — уже горит новая
   vm.ring = g.type === 'mark' ? { marks: sec ? b.marks + 1 : b.marks, prog: sec ? 0 : L.prog, edge: b.cross === 'edge' }
     : { marks: b.marks, prog: MO.prog(b.marks, L.P1 != null ? L.P1 : b.base.P0), edge: false };
   return vm;
 }
-const offVM = () => ({ view: 'off', key: 'off', kind: 'off', tab: chipsTab([['brand', 'ОТМЕТКИ НА СТВОЛЕ']]), title: 'Нет связи с игрой', text: 'Нужен мод WotStat «Виджеты»' });
+const offVM = () => ({ view: 'off', key: 'off', kind: 'off', ribbon: 'ОТМЕТКИ НА СТВОЛЕ', status: null, res: 'plus', title: 'Нет связи с игрой', text: 'Нужен мод WotStat «Виджеты»' });
 const KEEP_VIEW = {};
 function vmNow() {
   if (!M.pid) return M.offline ? offVM() : CARD && CARD.view !== 'off' ? KEEP_VIEW : null;
-  if (bt && (!bt.done || M.gstate === 'battle')) return btVM();
+  if (bt && (!bt.done || (M.gstate === 'battle' && !bt.closed))) return btVM(); // закрытый бой не всплывает на загрузке следующего
   if (M.gstate === 'hangar' && M.hgTag && M.hgShown) return hgVM();
   if (M.offline && !CARD) return offVM();
   return CARD ? KEEP_VIEW : null;
@@ -1327,282 +1353,97 @@ let BUILDS = 0;
 function build(vm, enter) {
   TW.clear(); BUILDS++;                               // пересборка гасит все твины
   const c = vm.view === 'hg' ? hgBuild(vm) : vm.view === 'bt' && (vm.kind === 'main' || vm.kind === 'avg' || vm.kind === 'nobase') ? btBuild(vm) : cmpBuild(vm);
-  c.key = vm.key; c.view = vm.view; c.tk = vm.tk || ''; c.fontsStale = !FONTS_OK;
+  c.key = vm.key; c.view = vm.view; c.tk = vm.tk || ''; c.fontsStale = !FONTS_OK; c.palK = {};
   $('#mkCard').replaceChildren(c.el); CARD = c;
-  if (c.kind === 'hg') hgHero(c, vm, false); else if (c.kind === 'bt') btHero(c, vm, false);
+  c.vm = vm;
+  if (c.tk) heroMount(c, vm, false); else tog(c.el, 'nohero', true);
+  c.vm = null;
   apply(c, vm, 'set');
-  if (enter) (c.kind === 'hg' ? hgEnter : btEnter)(c, vm);
+  if (enter) (c.kind === 'hg' ? hgEnter : c.kind === 'bt' ? btEnter : cmpEnter)(c, vm);
   dbg('build ' + vm.key + (enter ? ' enter' : ''));
 }
 function apply(c, vm, mode) {
-  if (c.kind === 'hg') hgApply(c, vm, mode); else if (c.kind === 'bt') btApply(c, vm, mode); else tabApply(c, vm.tab, false);
+  if (c.kind === 'hg') hgApply(c, vm, mode); else if (c.kind === 'bt') btApply(c, vm, mode); else cmpApply(c, vm);
   c.vm = vm;
 }
-function tabApply(c, t, fx) {
-  const tab = c.r.tabs;
-  if (tab._k === t.key) return;
-  const had = tab._k != null; tab._k = t.key; tab.innerHTML = t.html;
-  if (!fx || !had) return;
-  const last = tab.lastElementChild;
-  if (t.fx === 'slam') slam(last);
-  else if (t.fx === 'pop') popIn(last);
-  else bump(last, .16, 520, 'skewX(-12deg)');
+function shell(cls, inner) {
+  return html(`<div class="w ${LOOK} ${cls}"><div class="sh"></div><div class="hero"></div><div class="body"><div class="ribbon"></div>${inner}<div class="flash"></div><div class="award"></div></div><div class="fx"></div></div>`);
 }
-function slam(s) {
-  tween(640, (e, k) => { s.style.opacity = k >= 1 ? '' : Math.min(1, k * 2.4).toFixed(3); s.style.transform = k >= 1 ? '' : `skewX(-14deg) rotate(${lerp(-14, -4, e).toFixed(2)}deg) scale(${lerp(2.3, 1, e).toFixed(3)})`; }, { ease: EASE.back, back: true });
+function refs(el, extra) {
+  const q = s => $(s, el), r = { hero: q('.hero'), body: q('.body'), rib: q('.ribbon'), st: q('.status'), flash: q('.flash'), award: q('.award'), fx: q('.fx'),
+    veh: q('.vehicle'), metric: q('.metric'), goal: q('.goal'), pct: q('.pct'), pv: q('.pv'), ap: q('.ap'), u: q('.pct .u'), delta: q('.delta'), dv: q('.dv'), dn: q('.dn') };
+  for (const k in extra) r[k] = q(extra[k]);
+  return r;
 }
-function shell(cls, top, inner) {
-  return html(`<div class="mk ${cls}" style="margin-top:${top}px"><div class="sh"></div><div class="bgp"></div><div class="hl"></div><div class="tabs"></div>${inner}<div class="hbox"></div><div class="fxbox"></div></div>`);
+// ---- цвет итога: красный (минус) ↔ золото (плюс и «в ноль»); короткий JS-твин ≤ 0,65 с ----
+const PR = { accent: [241, 107, 101, 1], bright: [255, 184, 165, 1], aura: [237, 81, 75, .4], faint: [238, 98, 80, .094], flash: [241, 107, 101, .26] };
+const PG = { accent: [237, 191, 96, 1], bright: [255, 240, 189, 1], aura: [237, 180, 77, .4], faint: [237, 191, 96, .094], flash: [237, 191, 96, .26] };
+const mixc = (a, b, t) => `rgba(${Math.round(lerp(a[0], b[0], t))},${Math.round(lerp(a[1], b[1], t))},${Math.round(lerp(a[2], b[2], t))},${+lerp(a[3], b[3], t).toFixed(3)})`;
+function palSet(c, t) {
+  c.pal = t;
+  const st = c.el.style;
+  for (const k in PR) { const v = mixc(PR[k], PG[k], t); if (st.getPropertyValue('--' + k) !== v) st.setProperty('--' + k, v); }
+  if (c.hero) c.hero.setPal(t);
+  setA(c.el, 'data-res', t >= .5 ? 'plus' : 'minus');
 }
-
-// ---- ангар ----
-function hgBuild(vm) {
-  const el = shell('hg', 44, `<div class="hg-top" style="height:${vm.low ? 128 : 190}px"><div class="l">
-      <div class="nm">${chipsHTML(vm)}<span class="name" style="font-size:${vm.nameFit.px}px">${esc(vm.nameFit.txt)}</span></div>
-      ${vm.low ? '<div class="sub">Отметки дают <b>с V уровня</b></div>' : '<div class="big"><i class="ap" hidden>≈</i><b class="pv"></b><i class="u">%</i></div><div class="sub2"><span class="s1"></span><br><span class="s2"></span></div>'}
-    </div></div>
-    ${vm.low ? '<div class="low"><div class="empty"><b>Этот танк не участвует</b>Отметки на стволе — только с V по XI уровень и только в случайных боях. Выбери танк постарше — окно оживёт само.</div></div>'
-      : '<div class="sec"><div class="sec-h"><div class="lbl"></div><div class="tr"></div></div><div class="chw"></div><div class="need"></div><div class="src"></div></div>'}`);
-  const q = s => $(s, el);
-  return { kind: 'hg', el, hero: null, tank: null, r: { tabs: q('.tabs'), hl: q('.hl'), top: q('.hg-top'), l: q('.hg-top .l'), big: q('.big'), ap: q('.ap'), pv: q('.pv'), u: q('.big .u'),
-    s1: q('.s1'), s2: q('.s2'), lbl: q('.sec-h .lbl'), tr: q('.sec-h .tr'), chw: q('.chw'), need: q('.need'), src: q('.src') } };
+function palTo(c, t1, fx) { // true — цвет сменился с эффектом
+  if (c.palT === t1) return false;
+  const t0 = c.pal == null ? t1 : c.pal; c.palT = t1;
+  for (const t of TW) if (t.key === c.palK) TW.delete(t);
+  if (!fx || c.pal == null) { palSet(c, t1); return false; }
+  tween(650, e => palSet(c, lerp(t0, t1, e)), { key: c.palK, ease: EASE.inOut });
+  return true;
 }
-function hgBoxes(vm) { // коробки текста (.hg-top)
-  const x = 20, nb = 37, big = vm.big || {}, sw = s => textW(String(s || '').replace(/<[^>]+>/g, ''), '800 12.5px Inter');
-  const out = [[x, 17, x + chipsW(vm.lvl, vm.cls) + textW(vm.nameFit.txt, `900 italic ${vm.nameFit.px}px Montserrat`, -.015 * vm.nameFit.px), nb]];
-  const by = nb + 13, bw = (big.ap ? textW('≈', '900 26px Montserrat') + 3 : 0) + textW(big.none ? '—' : fP(big.v), '900 italic 48px Montserrat', -1.68) + 4 + (big.none ? 0 : textW('%', '900 26px Montserrat'));
-  out.push([x, by, x + bw, by + 44]);
-  const sy = by + 53;
-  out.push([x, sy, x + sw(vm.s1), sy + 17.5], [x, sy + 17.5, x + sw(vm.s2), sy + 35]);
-  return out;
+function palFx(c, gold) { // вспышка карточки, «удар» дельты, свет по силуэту — только в плюс
+  flash(c.r.flash, .9, 1100, .12);
+  if (c.r.delta && !c.r.delta.hidden) bump(c.r.delta, .15, 520);
+  if (gold && c.hero) c.hero.sweep();
 }
-function hgHero(c, vm, late) {
-  const top = c.r.top, hb = $('.hbox', c.el), h = HERO.get(vm.tk), tr = h && h.tr;
-  if (vm.low) {
-    if (!tr) return;
-    c.hero = heroBuild(tr, { tw: 204, th: 140, x: 172, y: -20, ax: 1, ay: 0, w: 380, h: 128, dead: true, noRings: true });
-    hb.appendChild(c.hero.el);
-  } else if (tr) {
-    const pl = placeHero(tr, { tw: 258, th: 216, x: 118, y: -22, ax: 1, ay: 0, w: 380, h: 232, pad: 88 }, hgBoxes(vm), PLACE_HG);
-    const need = Math.max(160, Math.ceil(pl.lay.bottom + 8), pl.lay.L ? Math.ceil(pl.lay.L.y + pl.lay.L.R + 10) : 0);
-    setS(top, 'height', need + 'px'); pl.o.h = need; popRoom(c, pl.lay, 44);
-    const H = heroBuild(tr, pl.o); hb.appendChild(H.el);
-    if (H.ok) c.hero = H; else { c.tank = H; c.hero = badgeBuild(208, Math.round((need - 34) / 2)); hb.appendChild(c.hero.el); }
-  } else if (h && h.err) { c.hero = badgeBuild(208, 99); hb.appendChild(c.hero.el); }
-  else return;
-  if (late) { // картинка опоздала — выезжает одна
-    if (c.hero.set && !vm.low) c.hero.set(vm.marks, vm.prog, false, false);
-    [c.tank, c.hero].forEach(H => H && slideIn(H.el, 500, 36, 0, 2));
-  }
+// ---- чип итога и мелочи движения ----
+function slam(s, delay) { // штамп: крупно и с поворотом — на место
+  if (s) tween(640, (e, k) => { s.style.opacity = k >= 1 ? '' : Math.min(1, k * 2.4).toFixed(3); s.style.transform = k >= 1 ? '' : `rotate(${lerp(-8, 0, e).toFixed(2)}deg) scale(${lerp(2.1, 1, e).toFixed(3)})`; }, { ease: EASE.back, back: true, delay });
 }
-function hgApply(c, vm, mode) {
-  const r = c.r, fx = mode === 'fx', conf = mode === 'confirm';
-  if (!conf) tabApply(c, vm.tab, fx);
-  tog(c.el, 's-ok', vm.okEdge);
-  if (vm.low) return;
-  const big = vm.big;
-  tog(r.big, 'max', big.max); tog(r.big, 'none', big.none); hide(r.u, big.none); hide(r.ap, !big.ap || big.none);
-  if (big.none) setNum(r.pv, 0, () => '—');
-  else if (conf && r.pv._shown != null && Math.abs(r.pv._shown - big.v) > 1e-9) countTo(r.pv, big.v, 700, v => fP(v));
-  else if (fx && r.pv._shown != null && fP(r.pv._shown) !== fP(big.v)) countTo(r.pv, big.v, 700, v => fP(v)); // досье уточнило % — досчитать
-  else if (!(fx && r.pv._shown != null && fP(r.pv._shown) === fP(big.v))) setNum(r.pv, big.v, v => fP(v));
-  setH(r.s1, vm.s1); setH(r.s2, vm.s2);
-  setT(r.lbl, vm.secLabel); setH(r.tr, vm.trend);
-  if (r.chw._k !== vm.chartKey) {
-    r.chw._k = vm.chartKey;
-    r.chw.innerHTML = vm.pts.length >= 2 ? chartHTML(vm.pts, vm.nextT, conf) : `<div class="empty"><b>${esc(vm.empty.b)}</b>${esc(vm.empty.t)}</div>`;
-    if (conf && vm.pts.length >= 2) chartConfirm(r.chw);
-  }
-  if (r.need._k !== vm.tilesKey) {
-    r.need._k = vm.tilesKey; tog(r.need, 'n2', vm.tiles.length === 2);
-    const n = vm.tiles.length, room = (342 - 8 * (n - 1)) / n - 22; // ширина подписи в плитке
-    r.need.innerHTML = vm.tiles.map(t => `<div class="tile${t.hot ? ' hot' : ''}"><small${textW(t.label, '800 italic 10.5px Montserrat', .63) > room ? ' class="sq"' : ''}>${esc(t.label)}</small><b>${fI(t.v)}</b></div>`).join('');
-  }
-  setT(r.src, vm.src);
+function statusApply(c, st, fx) {
+  const el = c.r.st; if (!el) return;
+  const k = st ? (st.cls || '') + '|' + (st.i || '') + '|' + st.t : '';
+  if (el._k === k) return;
+  const had = !!el._k; el._k = k;
+  hide(el, !st);
+  if (!st) return;
+  el.className = 'status' + (st.cls ? ' ' + st.cls : '');
+  el.innerHTML = (st.i ? `<i>${st.i}</i>` : '') + esc(st.t);
+  if (!fx) return;
+  if (st.cls === 'stamp') slam(el); else if (had) bump(el, .14, 520); else popIn(el);
+}
+function fitPct(c, txt, unit, ap, avail) { // большой % не должен залезть на дельту: шрифт меньше
+  const el = c.r.pct; if (!el) return;
+  const base = { compact: 76, glass: 64.6, minimal: 87.4 }[LOOK], ls = { compact: -3.8, glass: -4.18, minimal: -6.84 }[LOOK];
+  const w = textW(txt, `900 italic ${base}px Montserrat`, ls) + (unit ? textW('%', `900 italic ${base * .42}px Montserrat`) + base * .06 : 0) + (ap ? textW('≈', `900 ${base * .45}px Montserrat`) + base * .08 : 0);
+  const ww = w * 1.07 + 4;                             // курсив и ≈ шире, чем меряет measureText
+  const px = ww > avail ? Math.max(base * .62, base * avail / ww) : 0;
+  setS(el, 'font-size', px ? px.toFixed(1) + 'px' : '');
+}
+function pulseAward(c, txt, delay) { // «★ N-Я ОТМЕТКА ПОЛУЧЕНА» — всплыла и ушла
+  const a = c.r.award; if (!a) return;
+  setT(a, txt);
+  tween(1100, (e, k) => {
+    a.style.opacity = (k >= 1 ? 0 : k < .15 ? k / .15 : k > .68 ? 1 - (k - .68) / .32 : 1).toFixed(3);
+    a.style.transform = k >= 1 ? '' : `translate3d(0,${(6 * (1 - EASE.out3(Math.min(1, k * 3)))).toFixed(2)}px,0) scale(${(k < .15 ? lerp(.8, 1.06, k / .15) : lerp(1.06, 1, Math.min(1, (k - .15) / .3))).toFixed(3)})`;
+  }, { key: a, ease: EASE.lin, delay });
+}
+// новая отметка: полоса загорается и остаётся, искры, волна, надпись, вспышка карточки
+function newMark(c, n, txt) {
   const H = c.hero;
-  if (H && H.set) {
-    if (conf) confirmRings(c, vm); else H.set(vm.marks, vm.prog, fx, false);
-  }
-  if (conf) confirmFx(c, vm);
+  if (H) { H.setMarks(n - 1, false); H.setMarks(n, true); }
+  burst(c, H ? H.pt(n) : { x: 190, y: 50 });
+  pulseAward(c, txt);
+  flash(c.r.flash, 1, 1100, .12);
 }
-// итог подтвердился (9.3)
-function confirmFx(c, vm) {
-  const a = M.after;
-  tabApply(c, vm.tab, false);
-  const last = c.r.tabs.lastElementChild;
-  if (a && a.up) slam(last);                           // вспышка рамки — в burst()
-  else if (last) bump(last, .16, 520, 'skewX(-12deg)');
-}
-function confirmRings(c, vm) {
-  const H = c.hero, a = M.after;
-  if (a && a.up && H.rings) { H.set(vm.marks, vm.prog, false, false); H.lightUp(vm.marks - 1); burst(c, vm.marks - 1); } // новая отметка
-  else H.set(vm.marks, vm.prog, true, false);           // прогноз ошибся — кольцо гаснет
-}
-function hgEnter(c, vm) {
-  const r = c.r;
-  [c.tank, c.hero].forEach(H => H && slideIn(H.el, 760, 36, 0, 1.6));
-  slideIn(r.l, 520, -14, 80);
-  if (vm.low) { const box = $('.low .empty', c.el); if (box) fadeIn(box, 420, 640); }
-  if (!vm.low && vm.big && !vm.big.none) { const v = vm.big.v, from = Math.max(0, v - 2.4); r.pv._shown = from; setT(r.pv, fP(from)); countTo(r.pv, v, 950, x => fP(x), { delay: 120 }); }
-  const ln = $('.chart .ln', c.el);
-  if (ln) {
-    const L = ln.getTotalLength();
-    tween(950, e => { ln.style.strokeDasharray = e >= 1 ? '' : L.toFixed(1); ln.style.strokeDashoffset = e >= 1 ? '' : (L * (1 - e)).toFixed(1); }, { ease: EASE.inOut, back: true, delay: 360 });
-    const fade = $$('.chart .ar, .chart .ls, .chart .lv, .chart .lh, .chart .lp', c.el);
-    tween(500, e => fade.forEach(f => { f.style.opacity = e >= 1 ? '' : e.toFixed(3); }), { ease: EASE.out2, back: true, delay: 900 });
-    $$('.chart .db', c.el).forEach((b, i) => tween(380, e => { b.style.transform = e >= 1 ? 'skewX(-12deg)' : `skewX(-12deg) scaleY(${Math.max(0, e).toFixed(3)})`; }, { ease: EASE.back, back: true, delay: 420 + i * 26 }));
-  }
-  $$('.need .tile, .sec .empty', c.el).forEach((t, i) => fadeIn(t, 420, 640 + i * 60));
-  const H = c.hero;
-  if (H && H.rings && !vm.low) for (let i = 0; i < vm.marks; i++) { H.dim(i); vlater(600 + 180 * i, () => H.lightUp(i)); } // горящие — по очереди
-  const a = M.after;
-  if (a && tagKey(a.tag) === vm.tk && a.state === 'pending') popIn(r.tabs.lastElementChild, 1900); // «за бой ≈» — в конце входа
-}
-// график (8.7): % после боя и ± за бой
-function chartHTML(pts, nextT, pendLast) {
-  const id = 'c' + (++UID), Wc = 342, Hc = 98, pl = 2, pr = 44, pt = 8, lineB = 62, barT = 70, barH = 26, n = pts.length;
-  let lo = Math.min(...pts.map(p => p.P1)), hi = Math.max(...pts.map(p => p.P1));
-  if (nextT != null && nextT > hi && nextT - hi < Math.max(1.6, (hi - lo) * .6)) hi = nextT;
-  if (hi - lo < .8) { const m = (hi + lo) / 2; lo = m - .4; hi = m + .4; }
-  const span = hi - lo; lo -= span * .14; hi += span * .08;
-  const X = i => pl + (n === 1 ? Wc - pl - pr : i * (Wc - pl - pr) / (n - 1)), Y = p => pt + (hi - p) / (hi - lo) * (lineB - pt);
-  const last = pts[n - 1], hollow = pendLast || !last.solid;
-  let line = '', seg = '';
-  pts.forEach((p, i) => { const s = X(i).toFixed(1) + ' ' + Y(p.P1).toFixed(1); if (i < n - 1 || !hollow) line += (i ? 'L' : 'M') + s; });
-  if (hollow) seg = `M${X(n - 2).toFixed(1)} ${Y(pts[n - 2].P1).toFixed(1)}L${X(n - 1).toFixed(1)} ${Y(last.P1).toFixed(1)}`;
-  let area = '';
-  pts.forEach((p, i) => { area += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.P1).toFixed(1); });
-  area += `L${X(n - 1).toFixed(1)} ${lineB}L${X(0).toFixed(1)} ${lineB}Z`;
-  const ds = pts.filter(p => p.d != null).map(p => Math.abs(p.d)), maxD = Math.max(.15, ...ds), bw = clamp((Wc - 46) / n - 5, 3, 9);
-  let bars = '';
-  pts.forEach((p, i) => {
-    if (p.d == null) return;
-    const hh = Math.max(1.5, Math.abs(p.d) / maxD * 12), up = p.d >= 0, y = barT + barH / 2, x = X(i) - bw / 2;
-    bars += `<rect class="db" x="${x.toFixed(1)}" y="${(up ? y - hh : y).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="1" fill="${p.gap ? '#6b6e80' : up ? '#2ee59d' : '#ff5c7a'}" opacity="${up || p.gap ? .9 : .8}" style="transform-box:fill-box;transform-origin:center ${up ? 'bottom' : 'top'};transform:skewX(-12deg)"/>`;
-    if (p.gap) bars += `<text x="${X(i).toFixed(1)}" y="${(up ? y - hh - 3 : y + hh + 9).toFixed(1)}" text-anchor="middle" font-family="Inter" font-weight="800" font-size="9" fill="#8d8fa3">…</text>`;
-  });
-  const lx = X(n - 1), ly = Y(last.P1), tY = nextT != null && nextT <= hi && nextT >= lo ? Y(nextT) : null;
-  const lvY = tY != null && Math.abs(tY - ly) < 13 ? (ly > tY ? ly + 13 : ly - 5) : ly + 4;
-  return `<svg class="chart" width="${Wc}" height="${Hc}" viewBox="0 0 ${Wc} ${Hc}"><defs>
-    <linearGradient id="${id}l" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c98512"/><stop offset="1" stop-color="#ffd66b"/></linearGradient>
-    <linearGradient id="${id}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f5a524" stop-opacity=".26"/><stop offset="1" stop-color="#f5a524" stop-opacity="0"/></linearGradient></defs>
-    <line x1="${pl}" x2="${Wc - pr + 6}" y1="${lineB + .5}" y2="${lineB + .5}" stroke="rgba(255,255,255,.08)"/>
-    ${tY != null ? `<line x1="${pl}" x2="${Wc - pr + 6}" y1="${tY.toFixed(1)}" y2="${tY.toFixed(1)}" stroke="#fff0c2" stroke-opacity=".7" stroke-dasharray="4 4"/>
-    <text x="${Wc}" y="${(tY + 4).toFixed(1)}" text-anchor="end" font-family="Montserrat" font-style="italic" font-weight="900" font-size="12" fill="#fff0c2">${nextT}%</text>` : ''}
-    <path class="ar" d="${area}" fill="url(#${id}a)"/>
-    <path class="ln" d="${line}" fill="none" stroke="url(#${id}l)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
-    ${seg ? `<path class="ls" d="${seg}" fill="none" stroke="#ffd66b" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="${hollow ? '3 4' : 'none'}"/>` : ''}
-    <circle class="lh" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="9" fill="rgba(255,214,107,.22)"/>
-    <circle class="lq" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="9" fill="rgba(255,214,107,.5)" opacity="0"/>
-    <circle class="lp" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.6" fill="#fff" fill-opacity="${hollow ? 0 : 1}" stroke="#ffd66b" stroke-width="2.4"/>
-    <text class="lv" x="${(lx + 10).toFixed(1)}" y="${lvY.toFixed(1)}" font-family="Inter" font-weight="800" font-size="12.5" fill="#fff">${fP(last.P1)}</text>
-    <g class="bars">${bars}</g>
-    <line x1="${pl}" x2="${Wc - pr + 6}" y1="${barT + barH / 2}" y2="${barT + barH / 2}" stroke="rgba(255,255,255,.14)"/></svg>`;
-}
-function chartConfirm(host) { // точка заливается, ореол — один пульс
-  const lp = $('.lp', host), ls = $('.ls', host), lq = $('.lq', host);
-  if (ls) setA(ls, 'stroke-dasharray', 'none');
-  if (lp) tween(300, e => setA(lp, 'fill-opacity', e.toFixed(3)), { ease: EASE.out2 });
-  if (lq) tween(700, (e, k) => { lq.style.opacity = k >= 1 ? '' : (.6 * (1 - e)).toFixed(3); lq.style.transform = k >= 1 ? '' : `scale(${lerp(1, 1.8, e).toFixed(3)})`; }, { ease: EASE.out3 });
-}
-
-// ---- бой ----
-function btBuild(vm) {
-  const g = vm.goal || { type: 'none' }, nb = vm.kind === 'nobase';
-  const ev = nb ? 0 : clamp(vm.even / vm.maxC * 100, 0, 100), nd = g.type !== 'none' && !nb ? clamp(g.total / vm.maxC * 100, 0, 100) : 0;
-  let trk = '';
-  if (!nb) {
-    const eTxt = `<b>в ноль</b> ${fI(vm.even)}`, nTxt = nd ? `<b>${esc(g.label)}</b> ${fI(g.total)}` : '';
-    const eW = textW('В НОЛЬ', '900 italic 12px Montserrat', .6) + textW(' ' + fI(vm.even), '700 11.5px Inter'), nW = nd ? textW(g.label, '900 italic 12px Montserrat', .6) + textW(' ' + fI(g.total), '700 11.5px Inter') : 0;
-    const eL = nd && ev / 100 * 342 + eW / 2 + 10 > 342 - nW;       // подписи столкнулись
-    trk = `<div class="trkw"><div class="trk">
-        <div class="zn plus" style="left:${ev.toFixed(2)}%;right:${nd ? (100 - nd).toFixed(2) : 0}%"></div>${nd ? `<div class="zn mark" style="left:${nd.toFixed(2)}%;right:0"></div>` : ''}
-        <div class="fill"><div class="tip"></div></div><div class="gain"></div><div class="shine"></div>
-        <div class="nt" style="left:${ev.toFixed(2)}%"></div>${nd ? `<div class="nt hot" style="left:${nd.toFixed(2)}%"></div>` : ''}</div>
-      <div class="nts"><span class="e${eL ? ' l' : ''}" style="left:${ev.toFixed(2)}%">${eTxt}</span>${nd ? `<span class="n">${nTxt}</span>` : ''}</div></div>`;
-  }
-  const el = shell('bt s-bt', 76, `<div class="bt-top"><div class="l"><div class="lbl"></div>
-      <div class="big"><i class="ap" hidden>≈</i><b class="pv"></b><i class="u">%</i><span class="bd"></span></div>
-      <div class="row2"><span class="dl zero"><span class="dv"></span></span><span class="dnote"></span></div></div></div>
-    ${nb ? '' : '<div class="dmg"><span class="tag"><span>УРОН + ПОМОЩЬ</span></span><span class="num"></span><span class="popslot"></span></div>'}
-    ${trk}<div class="foot"><span class="ft"></span><span class="fp" hidden></span></div>`);
-  const q = s => $(s, el);
-  return { kind: 'bt', el, hero: null, tank: null, C: null, r: { tabs: q('.tabs'), hl: q('.hl'), top: q('.bt-top'), l: q('.bt-top .l'), lbl: q('.bt-top .lbl'), big: q('.big'), ap: q('.ap'),
-    pv: q('.pv'), u: q('.big .u'), bd: q('.big .bd'), dl: q('.dl'), dv: q('.dv'), dnote: q('.dnote'), num: q('.num'), pops: q('.popslot'), fill: q('.fill'), gain: q('.gain'), shine: q('.shine'),
-    ne: q('.nts .e'), nn: q('.nts .n'), ft: q('.foot .ft'), fp: q('.foot .fp') } };
-}
-function btBoxes(vm) { // самые широкие варианты текста
-  const x = 20, lw = 26 + textW('ПОСЛЕ БОЯ БУДЕТ', '800 italic 11px Montserrat', 1.87), big = vm.big || {};
-  const bw = textW(big.int ? '88 888' : '88,88', '900 italic 40px Montserrat', -1.4) + 4 + (big.int ? 0 : textW('%', '900 21px Montserrat')) + (big.ap ? textW('≈', '900 21px Montserrat') + 3 : 0)
-    + (vm.band != null ? 8 + Math.max(textW(vm.band, '700 12.5px Inter'), textW('±0,08', '700 12.5px Inter')) : 0);
-  const rw = 18 + textW('−8,88%', '900 italic 14px Montserrat') + 9 + Math.max(textW(vm.dnote || '', '700 12.5px Inter'), textW('пока в минусе', '700 12.5px Inter'));
-  return [[x, 16, x + lw, 30], [x, 39, x + bw, 76], [x, 85, x + rw, 109]];
-}
-function btHero(c, vm, late) {
-  const top = c.r.top, hb = $('.hbox', c.el), h = HERO.get(vm.tk), tr = h && h.tr;
-  if (tr) {
-    const pl = placeHero(tr, { tw: 220, th: 156, x: 156, y: -44, ax: 1, ay: 1, w: 380, h: 122, pad: 80, dead: vm.dead }, btBoxes(vm), PLACE_BT);
-    popRoom(c, pl.lay, 76);
-    const H = heroBuild(tr, pl.o); hb.appendChild(H.el);
-    if (H.ok) c.hero = H; else { c.tank = H; c.hero = badgeBuild(208, 18); hb.appendChild(c.hero.el); }
-  } else if (h && h.err) { c.hero = badgeBuild(208, 18); hb.appendChild(c.hero.el); }
-  else return;
-  if (late) { const R = vm.ring; if (R && c.hero.set) c.hero.set(R.marks, R.prog, false, R.edge); [c.tank, c.hero].forEach(H => H && slideIn(H.el, 500, 46, 0, 2)); }
-}
-function btApply(c, vm, mode) {
-  const r = c.r, fx = mode === 'fx', prev = c.vm || {};
-  tabApply(c, vm.tab, fx);
-  tog(c.el, 's-bt', vm.edge === 'bt'); tog(c.el, 's-ok', vm.edge === 'ok');
-  setT(r.lbl, vm.label);
-  const big = vm.big, fmtB = big.int ? fI : v => fmtBig(v, big.rough);
-  hide(r.u, !!big.int); hide(r.ap, !big.ap); setT(r.bd, vm.band || '');
-  const C = vm.C, C0 = c.C == null ? C : c.C, tick = fx && C > C0 && !vm.ended && vm.kind !== 'nobase';
-  c.C = C;
-  if (tick) countTo(r.pv, big.v, 700, fmtB); else setNum(r.pv, big.v, fmtB);
-  if (vm.kind !== 'nobase') {
-    if (tick) { countTo(r.num, C, 620, fI); bump(r.num, .13, 520); } else setNum(r.num, C, fI);
-    const cls = 'dl ' + vm.dcls;
-    if (r.dl.className !== cls) { r.dl.className = cls; if (tick && vm.dcls === 'up') bump(r.dl, .22, 520, 'skewX(-12deg)'); }
-    if (tick && vm.kind === 'main') countTo(r.dv, vm.dP, 700, v => fD(v) + '%'); else { setNum(r.dv, vm.dP, () => vm.dtxt); }
-    // полоса, блик, «+N», жар на стволе
-    const w0 = clamp(C0 / vm.maxC, 0, 1) * 100, w1 = clamp(C / vm.maxC, 0, 1) * 100;
-    tog(r.fill, 'ok', vm.cross === 'secure');
-    if (tick && w1 > w0) {
-      tween(720, e => setS(r.fill, 'width', lerp(w0, w1, e).toFixed(2) + '%'), { key: r.fill, ease: EASE.out3 });
-      setS(r.gain, 'left', w0.toFixed(2) + '%'); setS(r.gain, 'width', (w1 - w0).toFixed(2) + '%'); flash(r.gain, .95, 900, .08);
-      tween(640, (e, k) => { r.shine.style.opacity = k >= 1 ? '' : (e < .5 ? e * 2 : 2 - e * 2).toFixed(3); r.shine.style.transform = k >= 1 ? '' : `translate3d(${lerp(-80, 342, e).toFixed(1)}px,0,0) skewX(-20deg)`; }, { ease: EASE.inOut });
-      const kind = (vm.ast - (c.ast || 0)) > (vm.dmg - (c.dmg || 0)) ? 'as' : '';
-      popText(r.pops, '+' + fI(C - C0), kind, { dur: 1050, dy: 20 });
-      if (c.hero && c.hero.heat) c.hero.heat(kind ? .6 : .9);
-    } else { for (const t of TW) if (t.key === r.fill) TW.delete(t); setS(r.fill, 'width', w1.toFixed(2) + '%'); }
-    c.dmg = vm.dmg; c.ast = vm.ast;
-    tog(r.ne, 'ok', C >= vm.even); tog(r.nn, 'ok', vm.cross === 'secure');
-  } else hide(r.dl.parentNode, true);                 // без базы — только урон+помощь крупно
-  setT(r.dnote, vm.dnote);
-  setH(r.ft, vm.foot);
-  const fp = vm.partial ? 'Окно подключилось посреди боя — часть помощи могла не попасть' : vm.extra || '';
-  setT(r.fp, fp); hide(r.fp, !fp);
-  // кольца и смерть
-  const H = c.hero;
-  if (c.tank && c.tank.redead) c.tank.redead(vm.dead, fx);
-  if (H && H.redead) H.redead(vm.dead, fx);
-  const R = vm.ring;
-  if (H && H.set && R) H.set(R.marks, R.prog, fx, R.edge);   // новая горящая — lightUp внутри set
-  if (vm.cross === 'secure' && !c.celebrated) {        // праздник — раз за бой
-    c.celebrated = true;
-    if (fx && !vm.ended) { if (vm.goal.type === 'mark' && H && H.rings) burst(c, R.marks - 1); else flash(r.hl, 1, 1100, .12); }
-  }
-  if (fx && vm.ended && !prev.ended && prev.view === 'bt') flash(r.hl, .9, 1000, .15); // бой окончен
-}
-// искры, волна, вспышка рамки
-function burst(c, i) {
-  const H = c.hero;
-  if (!H || !H.ringPt) return;
-  if (H.pop) H.pop(i);
-  const p = H.ringPt(i), host = document.createElement('div');
+function burst(c, p) {
+  const host = document.createElement('div');
   host.className = 'burst'; host.style.left = p.x.toFixed(1) + 'px'; host.style.top = p.y.toFixed(1) + 'px';
-  ($('.fxbox', c.el) || H.el.parentNode).appendChild(host);
-  const R = rng(77 + i);
+  c.r.fx.appendChild(host);
+  const R = rng(77 + Math.round(p.x));
   let left = 17;
   const done = () => { if (--left <= 0) host.remove(); };
   for (let j = 0; j < 16; j++) {
@@ -1613,23 +1454,241 @@ function burst(c, i) {
   }
   const ring = document.createElement('b'); host.appendChild(ring);
   tween(720, (e, k) => { ring.style.opacity = (1 - k).toFixed(3); ring.style.transform = `scale(${(1 + 3.4 * e).toFixed(3)})`; }, { ease: EASE.out3, done });
-  flash(c.r.hl, 1, 1100, .12);
 }
-function btEnter(c) { // и для компактных: у них нет героя
-  [c.tank, c.hero].forEach(H => H && slideIn(H.el, 700, 46, 0, 2));
-  slideIn(c.r.l, 460, -12, 100);
-  flash(c.r.hl, .7, 900, .15);
+
+// ---- ангар ----
+function hgBuild(vm) {
+  const el = shell('hg', vehHTML(vm) + (vm.low
+    ? '<div class="status" hidden></div><div class="goal"><strong>Отметки дают с V уровня</strong></div><div class="msg"><b>Этот танк не участвует</b><span>Отметки на стволе — только с V по XI уровень и только в случайных боях. Выбери танк постарше — окно оживёт само.</span></div>'
+    : `<div class="metric"><div class="pct"><i class="ap" hidden>≈</i><b class="pv"></b><span class="u">%</span></div><div class="delta" hidden><b class="dv"></b><small class="dn"></small></div></div>
+      <div class="status" hidden></div>
+      <div class="goal"><strong class="s1"></strong><span class="s2"></span></div>
+      <div class="divider"></div>
+      <div class="charthead"><span class="lbl"></span><span class="tr"></span></div>
+      <div class="chw"></div>
+      <div class="more"><span class="tg"></span></div>
+      <div class="stats"></div>
+      <div class="foot"></div>`));
+  const c = { kind: 'hg', el, hero: null, r: refs(el, { s1: '.s1', s2: '.s2', lbl: '.charthead .lbl', tr: '.charthead .tr', chw: '.chw', more: '.more', tg: '.tg', stats: '.stats', foot: '.foot' }) };
+  if (c.r.tg) c.r.tg.addEventListener('click', toggleChart);
+  return c;
 }
-// ---- компактные ----
+function hgApply(c, vm, mode) {
+  const r = c.r, fx = mode === 'fx', conf = mode === 'confirm', prev = c.vm || {};
+  setT(r.rib, vm.ribbon);
+  if (!conf) statusApply(c, vm.status, fx);
+  const palFlip = palTo(c, vm.res === 'minus' ? 0 : 1, (fx || conf) && prev.view === 'hg');
+  if (vm.low) { tog(c.el, 'dim', true); if (c.hero) c.hero.dim(.3, false); return; }
+  const big = vm.big;
+  tog(r.pct, 'none', big.none); hide(r.u, big.none); hide(r.ap, !big.ap || big.none);
+  if (big.none) setNum(r.pv, 0, () => '—');
+  else if (conf && r.pv._shown != null && Math.abs(r.pv._shown - big.v) > 1e-9) countTo(r.pv, big.v, 700, v => fP(v));
+  else if (fx && r.pv._shown != null && fP(r.pv._shown) !== fP(big.v)) countTo(r.pv, big.v, 700, v => fP(v)); // досье уточнило % — досчитать
+  else if (!(fx && r.pv._shown != null && fP(r.pv._shown) === fP(big.v))) setNum(r.pv, big.v, v => fP(v));
+  hide(r.delta, !vm.delta);
+  if (vm.delta) { setT(r.dv, fD(vm.delta.v) + '%'); setT(r.dn, vm.delta.n); }
+  fitPct(c, big.none ? '—' : fP(big.v), !big.none, big.ap && !big.none, LOOK === 'minimal' ? 336 : 336 - (vm.delta ? 84 : 0));
+  setH(r.s1, vm.s1); setH(r.s2, vm.s2);
+  setT(r.lbl, vm.secLabel); setT(r.tr, vm.trend);
+  hgChart(c, vm, conf);
+  if (r.stats._k !== vm.tilesKey) {
+    r.stats._k = vm.tilesKey; tog(r.stats, 'n2', vm.tiles.length === 2);
+    r.stats.innerHTML = vm.tiles.map(t => `<div class="stat${t.hot ? ' focus' : ''}"><small>${esc(t.label)}</small><b>${fI(t.v)}</b></div>`).join('');
+  }
+  setT(r.foot, vm.src || '');
+  const H = c.hero, a = M.after;
+  if (H) {
+    if (conf && a && a.up && vm.marks > 0) newMark(c, vm.marks, `★ ${vm.marks}-Я ОТМЕТКА ПОЛУЧЕНА`);
+    else H.setMarks(vm.marks, false);                 // прогноз ошибся — полоса гаснет
+  } else if (conf && a && a.up) { pulseAward(c, `★ ${a.mk}-Я ОТМЕТКА ПОЛУЧЕНА`); flash(r.flash, 1, 1100, .12); }
+  if (conf) statusApply(c, vm.status, true);
+  if (palFlip) palFx(c, vm.res !== 'minus');
+}
+function toggleChart() { // «Подробнее» / «Свернуть» — единственное, что ловит клик
+  EXP = !EXP;
+  if (!MEM) ST.set('mk2:chart', EXP ? 1 : 0);
+  const c = CARD;
+  if (!c || c.kind !== 'hg' || !c.vm || c.vm.low) return;
+  hgChart(c, c.vm, false);
+  if (CLK.live) chartIn(c, 0);                        // кадр примера (seek) — без движения
+}
+function hgChart(c, vm, conf) {
+  const r = c.r, k = vm.chartKey + (EXP ? '|x' : '');
+  setT(r.tg, EXP ? 'Свернуть ▴' : 'Подробнее ▾');
+  hide(r.more, CHART_FULL || !vm.rows.length);
+  if (r.chw._k === k) return;
+  r.chw._k = k;
+  const tbl = EXP && vm.rows.length ? tableHTML(vm.rows) : '';
+  r.chw.innerHTML = (vm.pts.length >= 2 ? chartSVG(vm.pts, vm.nextT, conf, EXP) : `<div class="msg"><b>${esc(vm.empty.b)}</b><span>${esc(vm.empty.t)}</span></div>`) + tbl;
+  if (conf && vm.pts.length >= 2) chartConfirm(r.chw);
+}
+// график: % после боя, линия следующего порога, последняя точка; раскрытый — крупнее, с ± за бой и подписями
+function chartSVG(pts, nextT, pendLast, big) {
+  const id = 'c' + (++UID), W = 336, n = pts.length, pl = big ? 30 : 2, pr = 46, pt = 12, lineB = big ? 104 : 80, H = big ? 166 : 90;
+  let lo = Math.min(...pts.map(p => p.P1)), hi = Math.max(...pts.map(p => p.P1));
+  const dlo = lo, dhi = hi;
+  if (nextT != null && nextT > hi && nextT - hi < Math.max(1.6, (hi - lo) * .6)) hi = nextT;
+  if (hi - lo < .8) { const m = (hi + lo) / 2; lo = m - .4; hi = m + .4; }
+  const span = hi - lo; lo -= span * .14; hi += span * .1;
+  const X = i => pl + (n === 1 ? W - pl - pr : i * (W - pl - pr) / (n - 1)), Y = p => pt + (hi - p) / (hi - lo) * (lineB - pt);
+  const last = pts[n - 1], hollow = pendLast || !last.solid;
+  let line = '', seg = '', area = '';
+  pts.forEach((p, i) => { const s = X(i).toFixed(1) + ' ' + Y(p.P1).toFixed(1); if (i < n - 1 || !hollow) line += (i ? 'L' : 'M') + s; area += (i ? 'L' : 'M') + s; });
+  if (hollow) seg = `M${X(n - 2).toFixed(1)} ${Y(pts[n - 2].P1).toFixed(1)}L${X(n - 1).toFixed(1)} ${Y(last.P1).toFixed(1)}`;
+  area += `L${X(n - 1).toFixed(1)} ${lineB}L${X(0).toFixed(1)} ${lineB}Z`;
+  const lx = X(n - 1), ly = Y(last.P1), tY = nextT != null && nextT <= hi && nextT >= lo ? Y(nextT) : null;
+  const lvY = tY != null && Math.abs(tY - ly) < 14 ? (ly > tY ? ly + 15 : ly - 7) : ly + 4.5;
+  let extra = '';
+  if (big) { // сетка с подписями, точки боёв, ± за бой, время
+    for (const v of [dhi, (dhi + dlo) / 2, dlo]) {
+      const y = Y(v).toFixed(1);
+      extra += `<line x1="${pl}" x2="${W - pr + 6}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="0" y="${(+y + 3.5).toFixed(1)}" font-family="Inter" font-weight="600" font-size="9.5" fill="#7d7a86">${fP(v, 1)}</text>`;
+    }
+    const ds = pts.filter(p => p.d != null).map(p => Math.abs(p.d)), maxD = Math.max(.15, ...ds), bw = clamp((W - pl - pr) / n - 4, 3, 9), cy = 128;
+    pts.forEach((p, i) => {
+      if (i < n - 1) extra += `<circle cx="${X(i).toFixed(1)}" cy="${Y(p.P1).toFixed(1)}" r="2.3" style="fill:${p.solid ? 'var(--accent)' : 'none'};stroke:var(--accent)" stroke-width="1.2"/>`;
+      if (p.d == null) return;
+      const hh = Math.max(1.5, Math.abs(p.d) / maxD * 13), up = p.d >= 0;
+      extra += `<rect x="${(X(i) - bw / 2).toFixed(1)}" y="${(up ? cy - hh : cy).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="1" fill="${p.gap ? '#6b6e80' : up ? '#edbf60' : '#f16b65'}" opacity=".9"/>`;
+    });
+    extra += `<line x1="${pl}" x2="${W - pr + 6}" y1="${cy}" y2="${cy}" stroke="rgba(255,255,255,.14)"/>`;
+    extra += `<text x="${pl}" y="${H - 3}" font-family="Inter" font-weight="600" font-size="9.5" fill="#7d7a86">${hhmm(pts[0].t)}</text><text x="${W - pr}" y="${H - 3}" text-anchor="end" font-family="Inter" font-weight="600" font-size="9.5" fill="#7d7a86">${hhmm(last.t)}</text>`;
+    extra += `<text x="${W}" y="${cy + 4}" text-anchor="end" font-family="Inter" font-weight="700" font-size="9.5" fill="#8d8a95">± ЗА БОЙ</text>`;
+  }
+  return `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
+    <linearGradient id="${id}a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".24"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pl}" x2="${W}" y1="${lineB + .5}" y2="${lineB + .5}" stroke="rgba(255,255,255,.09)"/>${extra}
+    ${tY != null ? `<line class="tl" x1="${pl}" x2="${W - pr + 4}" y1="${tY.toFixed(1)}" y2="${tY.toFixed(1)}" style="stroke:var(--bright)" stroke-opacity=".55" stroke-dasharray="4 5"/>
+    <text class="tl" x="${W}" y="${(tY + 4).toFixed(1)}" text-anchor="end" font-family="Inter" font-weight="800" font-size="11.5" style="fill:var(--bright)">${nextT}%</text>` : ''}
+    <path class="ar" d="${area}" fill="url(#${id}a)"/>
+    <path class="ln" d="${line}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${seg ? `<path class="ls" d="${seg}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/>` : ''}
+    <circle class="lh" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="7.5" style="fill:var(--accent)" fill-opacity=".3"/>
+    <circle class="lq" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="9" style="fill:var(--accent)" opacity="0"/>
+    <circle class="lp" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.2" style="fill:var(--bright);stroke:var(--accent)" fill-opacity="${hollow ? 0 : 1}" stroke-width="2.2"/>
+    <text class="lv" x="${(lx + 10).toFixed(1)}" y="${lvY.toFixed(1)}" font-family="Inter" font-weight="800" font-size="11.5" fill="#f6f3ec">${fP(last.P1)}</text></svg>`;
+}
+function tableHTML(rows) {
+  const na = '<span class="na">—</span>';
+  return '<table class="tbl"><tr><th>БОЙ</th><th>УРОН+ПОМОЩЬ</th><th>% ДО → ПОСЛЕ</th><th>±</th></tr>' + rows.map(r => {
+    const dc = r.d == null ? '' : r.d >= .005 ? 'p' : r.d <= -.005 ? 'm' : '';
+    return `<tr><td>${esc(r.w)}</td><td>${r.C != null ? fI(r.C) : na}</td><td>${r.P0 != null ? fP(r.P0) : na} → ${r.P1 != null ? fP(r.P1) : na}</td><td${dc ? ` class="${dc}"` : ''}>${r.d != null ? fD(r.d) : na}</td></tr>`;
+  }).join('') + '</table>';
+}
+function chartConfirm(host) { // точка заливается, ореол — один пульс
+  const lp = $('.lp', host), ls = $('.ls', host), lq = $('.lq', host);
+  if (ls) setA(ls, 'stroke-dasharray', 'none');
+  if (lp) tween(300, e => setA(lp, 'fill-opacity', e.toFixed(3)), { ease: EASE.out2 });
+  if (lq) tween(700, (e, k) => { lq.style.opacity = k >= 1 ? '' : (.6 * (1 - e)).toFixed(3); lq.style.transform = k >= 1 ? '' : `scale(${lerp(1, 1.8, e).toFixed(3)})`; lq.style.transformOrigin = 'center'; lq.style.transformBox = 'fill-box'; }, { ease: EASE.out3 });
+}
+function chartIn(c, delay) { // линия рисуется, подписи и строки проявляются
+  const ln = $('.chart .ln', c.el);
+  if (ln) {
+    let L = 0; try { L = ln.getTotalLength(); } catch (e) {}
+    if (L > 0) tween(950, e => { ln.style.strokeDasharray = e >= 1 ? '' : L.toFixed(1); ln.style.strokeDashoffset = e >= 1 ? '' : (L * (1 - e)).toFixed(1); }, { ease: EASE.inOut, back: true, delay });
+    const fade = $$('.chart .ar, .chart .ls, .chart .lv, .chart .lh, .chart .lp, .chart .tl', c.el);
+    tween(500, e => fade.forEach(f => { f.style.opacity = e >= 1 ? '' : e.toFixed(3); }), { ease: EASE.out2, back: true, delay: delay + 540 });
+  }
+  $$('.tbl tr, .chw .msg', c.el).forEach((t, i) => fadeIn(t, 380, delay + 200 + Math.min(i, 10) * 40));
+}
+function hgEnter(c, vm) {
+  const r = c.r, H = c.hero;
+  if (H) slideIn(H.el, 760, 36, 0, 1.6);
+  [r.veh, r.metric, r.goal].forEach((el, i) => el && slideIn(el, 560, 18, 70 + i * 60));
+  if (vm.low) { const box = $('.msg', c.el); if (box) fadeIn(box, 420, 520); return; }
+  if (vm.big && !vm.big.none) { const v = vm.big.v, from = Math.max(0, v - 2.4); r.pv._shown = from; setT(r.pv, fP(from)); countTo(r.pv, v, 950, x => fP(x), { delay: 120 }); }
+  chartIn(c, 360);
+  $$('.stats .stat', c.el).forEach((t, i) => fadeIn(t, 420, 640 + i * 60));
+  const a = M.after && tagKey(M.after.tag) === vm.tk ? M.after : null;
+  const fx = a && a.fx && a.state === 'confirmed', up = fx && a.up && vm.marks > 0;
+  if (fx) a.fx = false;                                // праздник итога, что пришёл раньше ангара, — один раз
+  if (H && vm.marks > 0) { H.setMarks(up ? vm.marks - 1 : vm.marks, false); H.marksIn(560); }
+  const stEl = r.st && !r.st.hidden ? r.st : null;
+  if (a && a.state === 'pending') popIn(stEl, 1900);   // «за бой ≈» — в конце входа
+  else if (fx) { // в конце входа: новая отметка — полоса, искры и штамп; иначе — чип итога
+    if (up) { slam(stEl, 1900); vlater(1900, () => newMark(c, vm.marks, `★ ${vm.marks}-Я ОТМЕТКА ПОЛУЧЕНА`)); } else popIn(stEl, 1900);
+  } else if (stEl) popIn(stEl, 700);
+}
+
+// ---- бой ----
+function btBuild(vm) {
+  const g = vm.goal || { type: 'none' }, nb = vm.kind === 'nobase';
+  const ev = nb ? 0 : clamp(vm.even / vm.maxC * 100, 0, 100), nd = g.type !== 'none' && !nb ? clamp(g.total / vm.maxC * 100, 0, 100) : 0;
+  const el = shell('bt', vehHTML(vm) + `<div class="metric"><div class="pct"><i class="ap" hidden>≈</i><b class="pv"></b><span class="u">%</span></div><div class="delta"><b class="dv"></b><small class="dn"></small></div></div>
+    <div class="status" hidden></div><div class="goal"></div><div class="divider"></div>
+    ${nb ? '' : `<div class="damage"><span>УРОН + ПОМОЩЬ</span><b class="num"></b><i class="pops"></i></div>
+    <div class="progress"><div class="pin"><div class="fill"></div><div class="gain"></div><div class="shine"></div></div><div class="tk" style="left:${ev.toFixed(2)}%"></div>${nd ? `<div class="tk nd" style="left:${nd.toFixed(2)}%"></div>` : ''}</div>
+    <div class="ticks"><span class="te"></span><span class="tn"></span></div>`}
+    <div class="foot"><span class="band"></span><span class="fp" hidden></span></div>`);
+  return { kind: 'bt', el, hero: null, C: null, r: refs(el, { num: '.num', pops: '.pops', fill: '.fill', gain: '.gain', shine: '.shine', te: '.te', tn: '.tn', band: '.foot .band', fp: '.foot .fp' }) };
+}
+function btApply(c, vm, mode) {
+  const r = c.r, fx = mode === 'fx', prev = c.vm || {};
+  setT(r.rib, vm.ribbon);
+  statusApply(c, vm.status, fx);
+  const palFlip = palTo(c, vm.res === 'minus' ? 0 : 1, fx && prev.view === 'bt');
+  tog(c.el, 'dead', vm.dead && !vm.ended);
+  const big = vm.big, fmtB = big.int ? fI : v => fmtBig(v, big.rough);
+  hide(r.u, !!big.int); hide(r.ap, !big.ap);
+  const C = vm.C, C0 = c.C == null ? C : c.C, tick = fx && C > C0 && !vm.ended && vm.kind !== 'nobase';
+  c.C = C;
+  if (tick) countTo(r.pv, big.v, 700, fmtB); else setNum(r.pv, big.v, fmtB);
+  hide(r.dv, vm.kind === 'nobase'); setT(r.dn, vm.dsmall);      // без базы — только подпись «урон + помощь»
+  fitPct(c, fmtB(big.v), !big.int, !!big.ap, LOOK === 'minimal' ? 336 : 336 - 96);
+  if (vm.kind !== 'nobase') {
+    if (tick) { countTo(r.num, C, 620, fI); bump(r.num, .13, 520); } else setNum(r.num, C, fI);
+    if (tick && vm.kind === 'main') countTo(r.dv, vm.dP, 700, v => fD(v) + '%'); else setNum(r.dv, vm.dP, () => vm.dtxt);
+    // полоса, блик, «+N», жар полос на стволе
+    const w0 = clamp(C0 / vm.maxC, 0, 1) * 100, w1 = clamp(C / vm.maxC, 0, 1) * 100;
+    if (tick && w1 > w0) {
+      tween(720, e => setS(r.fill, 'width', lerp(w0, w1, e).toFixed(2) + '%'), { key: r.fill, ease: EASE.out3 });
+      setS(r.gain, 'left', w0.toFixed(2) + '%'); setS(r.gain, 'width', (w1 - w0).toFixed(2) + '%'); flash(r.gain, .95, 900, .08);
+      tween(640, (e, k) => { r.shine.style.opacity = k >= 1 ? '' : Math.sin(Math.PI * k).toFixed(3); r.shine.style.transform = k >= 1 ? '' : `translate3d(${lerp(-40, 336, e).toFixed(1)}px,0,0)`; }, { ease: EASE.inOut });
+      const kind = (vm.ast - (c.ast || 0)) > (vm.dmg - (c.dmg || 0)) ? 'as' : '';
+      popText(r.pops, '+' + fI(C - C0), kind, { dur: 1050, dy: 20 });
+      if (c.hero) c.hero.heat(kind ? .6 : .9);
+    } else { for (const t of TW) if (t.key === r.fill) TW.delete(t); setS(r.fill, 'width', w1.toFixed(2) + '%'); }
+    c.dmg = vm.dmg; c.ast = vm.ast;
+    setH(r.te, vm.te); setH(r.tn, vm.tn);
+  }
+  setH(r.goal, vm.foot);
+  setT(r.band, vm.band ? 'Точность прогноза: ' + vm.band : '');
+  const fp = vm.partial ? 'Окно подключилось посреди боя — часть помощи могла не попасть' : vm.extra || '';
+  setT(r.fp, fp); hide(r.fp, !fp);
+  // силуэт: смерть, полосы, праздник
+  const H = c.hero, R = vm.ring;
+  if (H) H.dim(vm.dead && !vm.ended ? .3 : 1, fx);
+  let party = false;
+  if (vm.cross === 'secure' && !c.celebrated) {        // праздник — раз за бой
+    c.celebrated = true;
+    if (fx && !vm.ended) { party = true; if (vm.goal.type === 'mark') newMark(c, R.marks, vm.star); else { flash(r.flash, 1, 1100, .12); pulseAward(c, vm.star); } }
+  }
+  if (H && R && !party) H.setMarks(R.marks, fx);
+  if (palFlip) palFx(c, vm.res !== 'minus');
+  if (fx && vm.ended && !prev.ended && prev.view === 'bt') flash(r.flash, .9, 1000, .15); // бой окончен
+}
+function btEnter(c) {
+  const r = c.r;
+  if (c.hero) slideIn(c.hero.el, 700, 46, 0, 2);
+  [r.veh, r.metric].forEach((el, i) => el && slideIn(el, 480, 18, 90 + i * 60));
+  flash(r.flash, .7, 900, .15);
+}
+// ---- компактные: вне зачёта, запись, нет связи ----
 function cmpBuild(vm) {
-  const el = shell('cmp' + (vm.view === 'bt' ? ' s-bt' : ''), 26, `<div class="cmpb"><b>${esc(vm.title)}</b><span>${esc(vm.text)}</span></div>`);
-  return { kind: 'cmp', el, hero: null, r: { tabs: $('.tabs', el), hl: $('.hl', el), l: $('.cmpb', el) } };
+  const el = shell('cmp' + (vm.view === 'bt' ? ' bt' : ''), (vm.nameFit ? vehHTML(vm) : '') + `<div class="status" hidden></div><div class="msg"><b>${esc(vm.title)}</b><span>${esc(vm.text)}</span></div>`);
+  return { kind: 'cmp', el, hero: null, r: refs(el, { msg: '.msg' }) };
 }
-function hint(on) { const h = $('#mkHint'); if (!h) return; if (on) setT(h, 'Нет связи с игрой · Нужен мод WotStat «Виджеты»'); hide(h, !on); }
+function cmpApply(c, vm) { setT(c.r.rib, vm.ribbon); statusApply(c, vm.status, false); palTo(c, 1, false); tog(c.el, 'dim', true); }
+function cmpEnter(c) {
+  const r = c.r;
+  if (c.hero) slideIn(c.hero.el, 700, 36, 0, 2);
+  [r.veh, r.msg].forEach((el, i) => el && slideIn(el, 480, 18, 80 + i * 70));
+}
+function hint(on, txt) { const h = $('#mkHint'); if (!h) return; if (on) setT(h, txt || 'Нет связи с игрой · Нужен мод WotStat «Виджеты»'); hide(h, !on); }
 
 // ===== 9. Сторож покоя, масштаб, обслуживание =====
 const QUIET = new Set();
-function quietLog(who) { if (!QUIET.has(who) && QUIET.size < 20) { QUIET.add(who); console.warn('[marks] stopped an endless or too long animation: ' + who); } }
+function quietLog(who) { if (!QUIET.has(who) && QUIET.size < 20) { QUIET.add(who); console.warn('[marks-v2] stopped an endless or too long animation: ' + who); } }
 function mkQuiet() {
   const root = $('#mk'); let list = [];
   try { list = root.getAnimations ? root.getAnimations({ subtree: true }) : document.getAnimations ? document.getAnimations() : []; } catch (e) {}
@@ -1652,11 +1711,10 @@ function mkZoom() {
   const z = String(Math.round(clamp((window.innerWidth || 380) / 380, .5, 3) * 1000) / 1000), st = $('#mk').style;
   if (st.zoom !== z) st.zoom = z;
 }
-function rebakeCheck() { // сменился масштаб — перепечь
+function rebakeCheck() { // сменился масштаб — перепечь силуэт (пересборка карточки, тихо)
   const c = CARD;
-  if (!c || TH.rb) return;
-  const s = bakeScale(), hs = [c.hero, c.tank].filter(h => h && h.rebake && Math.abs(h.s - s) >= .25);
-  if (hs.length) TH.rb = later(500, () => { TH.rb = null; if (!TW.size && CARD === c) hs.forEach(h => h.rebake(bakeScale())); });
+  if (!c || TH.rb || !c.hero || Math.abs(c.hero.s - bakeScale()) < .25) return;
+  TH.rb = later(500, () => { TH.rb = null; if (!TW.size && CARD === c) softRender(true); });
 }
 function afterExpiry() { if (M.after && wall() - M.after.at > AFTER_MS) { M.after = null; render('quiet'); } }
 function offlineCheck() {
@@ -1773,7 +1831,8 @@ function demoScenario(name) {
       [19000, st('game.state', 'hangar')], [19000, st('hangar.vehicle.info', dVeh(t))], [19000, st('dossier.current', dDos(t, t.A0, dP0(t), t.b))]);
     ev.push([22000, dResult(t)], [23000, st('dossier.current', dDos(t, 3907, 85.10, t.b + 1))]);
     sc.dur = 29000; sc.loop = name === 'loop';
-    sc.at = { hangar: 2400, queue: 3800, battle: 14100, edge: 15600, mark: 17400, ended: 18700, after: 21600, result: 24400 }[name];
+    const AT = { hangar: 2400, queue: 3800, battle: 14100, edge: 15600, mark: 17400, ended: 18700, after: 21600, result: 24400 };
+    sc.at = AT[name]; sc.rest = AT.result;             // петля кончается покоем на итоге
   } else if (name === 'nodata') {
     const T = DT.is4; sc.tanks = [T.tag]; sc.seed = () => {};
     ev.push([0, dInit(T, { dossier: null })]); sc.at = sc.dur = 4000;
@@ -1832,10 +1891,10 @@ function demoPlay(sc) {
   CLK.live = false; CLK.t = 0; demoReset(sc);
   CLK.live = true; CLK.base = performance.now();
   for (const [t, x] of sc.ev) later(t, () => demoSend(x));
-  if (sc.loop) later(sc.dur, () => demoPlay(sc));
+  if (sc.loop) { sc.n = (sc.n || 0) + 1; later(sc.dur, () => (sc.n < 3 ? demoPlay(sc) : demoSeek(sc, sc.rest))); } // 3 круга — и замираем на итоге: без вечной анимации, даже если ссылку вставили в мод
 }
 async function demoStart() {
-  const sc = demoScenario(DEMO) || demoScenario('loop');
+  const sc = demoScenario(DEMO) || demoScenario('hangar');   // незнакомое имя — тихий кадр «ангар», не петля
   const still = Q.has('still') ? +Q.get('still') : null;
   // шрифты и обводка — заранее
   await Promise.race([Promise.all([fontsP].concat(sc.tanks.map(t => heroLoad(t).catch(() => null)))), new Promise(r => setTimeout(r, 8000))]);
@@ -1847,8 +1906,18 @@ async function demoStart() {
 }
 
 // ===== 11. Старт =====
-if (!MO) log('js/marks-moe.js did not load');
-log('page ' + document.lastModified);
+if (!MO) { // формулы не загрузились (сбой сети при запуске): сказать об этом и один раз перезагрузиться — состояния игры ещё нет, терять нечего
+  log('js/marks-v2-moe.js did not load');
+  hint(true, 'Окно не загрузилось — пробую ещё раз');
+  if (!DEMO && !TEST && /^https?:$/.test(location.protocol)) setTimeout(() => {
+    let go = false; // не чаще раза в 10 минут; нет sessionStorage — не перезагружаемся вовсе (без петли)
+    try { if (Date.now() - (+sessionStorage.getItem('mk2MoeRetry') || 0) >= 600000) { sessionStorage.setItem('mk2MoeRetry', String(Date.now())); go = true; } } catch (e) {}
+    if (!go) { hint(true, 'Окно не загрузилось — добавь виджет заново'); return; }
+    const u = new URL(location.href); u.searchParams.set('_v', String(Date.now())); location.replace(u.toString());
+  }, 30000);
+}
+log('page ' + document.lastModified + ' look=' + LOOK);
+if (DEMO && Q.get('bg') && Q.get('bg') !== '0') document.documentElement.classList.add('bg'); // тёмный фон — только для снимков примера
 mkZoom();
 window.addEventListener('resize', mkZoom);
 setInterval(() => { mkZoom(); mkQuiet(); afterExpiry(); offlineCheck(); rebakeCheck(); }, 2000);
@@ -1856,7 +1925,7 @@ if (DEMO || TEST) { // крючки для проверок и примера
   window.mkMsg = obj => mkMsg(obj, JSON.stringify(obj));
   window.mkRaw = raw => mkMsg(JSON.parse(raw), raw);
   window.MKT = { M, get bt() { return bt; }, get S() { return S; }, get card() { return CARD; }, get builds() { return BUILDS; }, ST, SS, CURVES, HERO, TW, setFetch: f => { FETCH = f; }, render, step, CLK, evaluate, loadRec,
-    boxes: vm => (vm.view === 'hg' ? hgBoxes(vm) : btBoxes(vm)), textW, heroLayout };
+    textW, look: LOOK, get exp() { return EXP; }, toggleChart };
 }
 window.mkIdleProbe = ms => new Promise(res => {
   let n = 0; const mo = new MutationObserver(l => { n += l.length; });
@@ -1876,9 +1945,9 @@ else if (!TEST && MO) mkConnect();
   const reload = () => {
     if (S.get('battle.isInBattle') === true) return;
     try {
-      const last = +sessionStorage.getItem('mkUpd') || 0;
+      const last = +sessionStorage.getItem('mk2Upd') || 0;
       if (Date.now() - last < 600000) return;          // не чаще раза в 10 минут
-      sessionStorage.setItem('mkUpd', String(Date.now()));
+      sessionStorage.setItem('mk2Upd', String(Date.now()));
     } catch (e) {}
     const u = new URL(location.href);
     u.searchParams.set('_v', String(Date.now()));
@@ -1899,3 +1968,4 @@ else if (!TEST && MO) mkConnect();
 </script>
 </body>
 </html>
+
