@@ -34,8 +34,8 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 .w .sh{position:absolute;left:6%;right:6%;top:30cqw;bottom:1cqw;z-index:-1;background:rgba(0,0,0,.42);filter:blur(14px)}
 /* силуэт: чёрный, контур и свечение — испечены на холсте; гусеницы растворяются в панели */
 .w .hero{position:relative;z-index:1;height:calc(34cqw + 12px);
-  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 64%,rgba(0,0,0,.8) 74%,rgba(0,0,0,.25) 89%,transparent 100%);
-  mask-image:linear-gradient(to bottom,#000 0%,#000 64%,rgba(0,0,0,.8) 74%,rgba(0,0,0,.25) 89%,transparent 100%)}
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 56%,rgba(0,0,0,.95) 62%,rgba(0,0,0,.84) 68%,rgba(0,0,0,.68) 74%,rgba(0,0,0,.5) 80%,rgba(0,0,0,.32) 86%,rgba(0,0,0,.16) 92%,rgba(0,0,0,.05) 97%,transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 56%,rgba(0,0,0,.95) 62%,rgba(0,0,0,.84) 68%,rgba(0,0,0,.68) 74%,rgba(0,0,0,.5) 80%,rgba(0,0,0,.32) 86%,rgba(0,0,0,.16) 92%,rgba(0,0,0,.05) 97%,transparent 100%)}
 .w.glass .hero,.w.minimal .hero{height:calc(40cqw + 12px)}
 .w .hero::before{content:"";position:absolute;inset:12% 3% 5%;background:radial-gradient(ellipse at 55% 65%,var(--aura),transparent 65%);opacity:.5}
 .w .hero::after{content:"";position:absolute;left:8%;right:8%;top:72%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 9px var(--aura);opacity:.25}
@@ -47,12 +47,21 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 .w .hero canvas.hot{opacity:0} /* «жар» полос: виден только во вспышке */
 /* панель: заходит на нижние гусеницы, широкий мягкий переход без рамки */
 .w .body{position:relative;z-index:5;margin-top:-11cqw;padding:13cqw 5.8cqw 5cqw;
-  background:linear-gradient(180deg,transparent 0,rgba(29,27,28,.2) 3cqw,rgba(29,27,28,.7) 9cqw,#1b191b 17cqw,#171719 100%)}
-.w .body::before{content:"";position:absolute;left:0;right:0;top:-5cqw;height:23cqw;z-index:-1;pointer-events:none;
-  background:linear-gradient(180deg,transparent,rgba(29,27,28,.3) 35%,#1b191b 85%);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-  -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 70%,transparent)}
+  background:linear-gradient(180deg,rgba(27,25,27,0) 0,rgba(27,25,27,.05) 2cqw,rgba(27,25,27,.15) 4cqw,rgba(27,25,27,.3) 6cqw,rgba(27,25,27,.48) 8cqw,rgba(27,25,27,.66) 10cqw,rgba(27,25,27,.82) 12cqw,rgba(27,25,27,.93) 14cqw,#1b191b 17cqw,#171719 100%)}
+.w .body::before{content:"";position:absolute;left:0;right:0;top:-7cqw;height:27cqw;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(29,27,28,.12) 30%,rgba(29,27,28,.45) 60%,#1b191b 90%);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.25) 15%,rgba(0,0,0,.7) 30%,#000 45%,#000 70%,rgba(0,0,0,.5) 85%,transparent);mask-image:linear-gradient(transparent,rgba(0,0,0,.25) 15%,rgba(0,0,0,.7) 30%,#000 45%,#000 70%,rgba(0,0,0,.5) 85%,transparent)}
 .w.glass .body{border-radius:0 0 5cqw 5cqw;background:linear-gradient(180deg,transparent,rgba(37,39,43,.91) 18cqw,rgba(23,25,30,.96));box-shadow:0 15px 25px rgba(0,0,0,.13)}
-.w.compact .body{padding:12cqw 5.8cqw 5cqw;background:linear-gradient(180deg,transparent,#1a1d23 12cqw,#15181e);border-radius:0 0 2cqw 2cqw}
+.w.compact .body{padding:12cqw 5.8cqw 5cqw;background:linear-gradient(180deg,rgba(26,29,35,0) 0,rgba(26,29,35,.05) 2cqw,rgba(26,29,35,.15) 4cqw,rgba(26,29,35,.3) 6cqw,rgba(26,29,35,.48) 8cqw,rgba(26,29,35,.66) 10cqw,rgba(26,29,35,.82) 12cqw,rgba(26,29,35,.93) 14cqw,#1a1d23 16cqw,#15181e);border-radius:0 0 2cqw 2cqw}
+/* бой: ниже по высоте — плотнее отступы */
+.w.bt .body{padding-bottom:3.4cqw}
+.w.bt .metric{margin-top:2.4cqw}
+.w.bt .status{margin-top:2cqw}
+.w.bt .goal{margin:2cqw 0 2.4cqw}
+.w.bt .goal[hidden]+.divider{margin-top:2.6cqw}
+.w.bt .damage,.w.compact.bt .damage{margin:3cqw 0 1.4cqw}
+.w.bt .progress{margin:2.6cqw 0 2.2cqw}
+.w.bt .foot[hidden]{display:none}
 .w.minimal .body{text-align:center;background:linear-gradient(180deg,transparent,#191a1b 17cqw,#191a1b);border-radius:0 0 3cqw 3cqw}
 .w .ribbon{position:absolute;top:7cqw;left:5.8cqw;z-index:7;padding:.7cqw 0;font:900 italic 2.35cqw/1 var(--fd);letter-spacing:.2cqw;color:var(--accent);white-space:nowrap}
 .w.compact .ribbon{top:6.4cqw}
@@ -1307,21 +1316,18 @@ function btVM() {
   }
   const minus = C < ev;
   vm.res = minus ? 'minus' : 'plus';                  // золото — как только набрали «в ноль»
-  vm.status = sec ? { cls: 'stamp', t: star }
-    : ended ? (minus ? { i: '▼', t: 'БОЙ В МИНУС' } : zero ? { i: '◆', t: 'БЕЗ ИЗМЕНЕНИЙ' } : { i: '▲', t: 'БОЙ В ПЛЮС' })
-    : minus ? { i: '▼', t: 'ПОКА В МИНУСЕ' } : zero ? { i: '◆', t: 'ВЫШЛИ В НОЛЬ' } : { i: '▲', t: 'УЖЕ В ПЛЮСЕ' };
+  // в бою плашка только для праздника (★); минус/плюс и так видно по цвету — без лишнего текста
+  vm.status = sec ? { cls: 'stamp', t: star } : null;
   // строка цели — по ситуации (тексты v1)
   const gn = g.type === 'mark' ? g.T + '%' : '+1%';
   let ft;
-  if (ended) ft = vm.kind === 'avg' ? `За бой средний <b>${vm.dtxt}</b> · точная цифра придёт с результатом боя`
-    : `За бой <span class="${L.dP >= 0 ? 'g' : 'r'}">${fD(L.dP)}%</span> · точная цифра придёт с результатом боя`;
-  else if (dead) ft = 'Танк уничтожен — точный итог придёт после боя';
-  else if (sec && g.type === 'mark') ft = `<span class="g">${MO.ord(g.n)} отметка будет!</span> Запас сверху: <b>${fD(L.over)}%</b>`;
-  else if (sec) ft = '<span class="g">Сильный бой: +1% и больше!</span> Дальше — только плюс';
-  else if (g.type === 'mark' && (b.cross === 'edge' || (L.left === 0 && C > 0))) ft = `На грани ${MO.ordG(g.n)} отметки — для запаса ещё <b>${fI(L.leftSafe)}</b>`;
-  else if (g.type === 'none') ft = C < ev ? `До «в ноль» ещё <b>${fI(L.leftEven)}</b>` : 'В плюсе — процент растёт с каждым попаданием';
-  else if (C < ev) ft = `До «в ноль» ещё <b>${fI(L.leftEven)}</b> · до ${gn} — <b>${fI(L.left)}</b>`;
-  else ft = `До ${g.type === 'mark' ? g.to : '+1%'} ещё <b>${fI(L.left)}</b> урона+помощи`;
+  // строка — только когда есть что сказать; «сколько до в ноль / +1%» уже на полосе
+  if (ended || dead) ft = '';
+  else if (sec && g.type === 'mark') ft = `<span class="g">${MO.ord(g.n)} отметка будет!</span> Запас: <b>${fD(L.over)}%</b>`;
+  else if (sec) ft = '<span class="g">+1% за бой!</span>';
+  else if (g.type === 'mark' && (b.cross === 'edge' || (L.left === 0 && C > 0))) ft = `На грани ${MO.ordG(g.n)} отметки — ещё <b>${fI(L.leftSafe)}</b>`;
+  else ft = '';
+  void gn;
   vm.foot = ft;
   vm.extra = vm.kind === 'avg' ? 'Пороги недоступны — показываем средний' : '';
   vm.te = `В НОЛЬ <b>${fI(ev)}</b>`; vm.tn = g.type !== 'none' ? `${esc(g.label)} <b>${fI(g.total)}</b>` : '';
@@ -1620,7 +1626,7 @@ function btBuild(vm) {
     <div class="progress"><div class="pin"><div class="fill"></div><div class="gain"></div><div class="shine"></div></div><div class="tk" style="left:${ev.toFixed(2)}%"></div>${nd ? `<div class="tk nd" style="left:${nd.toFixed(2)}%"></div>` : ''}</div>
     <div class="ticks"><span class="te"></span><span class="tn"></span></div>`}
     <div class="foot"><span class="band"></span><span class="fp" hidden></span></div>`);
-  return { kind: 'bt', el, hero: null, C: null, r: refs(el, { num: '.num', pops: '.pops', fill: '.fill', gain: '.gain', shine: '.shine', te: '.te', tn: '.tn', band: '.foot .band', fp: '.foot .fp' }) };
+  return { kind: 'bt', el, hero: null, C: null, r: refs(el, { num: '.num', pops: '.pops', fill: '.fill', gain: '.gain', shine: '.shine', te: '.te', tn: '.tn', band: '.foot .band', fp: '.foot .fp', foot: '.foot' }) };
 }
 function btApply(c, vm, mode) {
   const r = c.r, fx = mode === 'fx', prev = c.vm || {};
@@ -1651,10 +1657,10 @@ function btApply(c, vm, mode) {
     c.dmg = vm.dmg; c.ast = vm.ast;
     setH(r.te, vm.te); setH(r.tn, vm.tn);
   }
-  setH(r.goal, vm.foot);
-  setT(r.band, vm.band ? 'Точность прогноза: ' + vm.band : '');
+  setH(r.goal, vm.foot); hide(r.goal, !vm.foot);
+  setT(r.band, '');
   const fp = vm.partial ? 'Окно подключилось посреди боя — часть помощи могла не попасть' : vm.extra || '';
-  setT(r.fp, fp); hide(r.fp, !fp);
+  setT(r.fp, fp); hide(r.fp, !fp); hide(r.foot, !fp);
   // силуэт: смерть, полосы, праздник
   const H = c.hero, R = vm.ring;
   if (H) H.dim(vm.dead && !vm.ended ? .3 : 1, fx);
