@@ -10,6 +10,8 @@
   «Отметки на стволе» v2 в моде WotStat «Виджеты»: игрок и танк — из игры (только приём). Свёрстано в 380 px, растёт с шириной окна.
   Вид: силуэт танка строго бортом сверху (чёрный, контур и свечение цветом итога), цифры — в панели под ним. Красный — минус, золото — плюс или в ноль.
   ?look=compact (по умолчанию) | glass | minimal; ?chart=full — график всегда раскрыт.
+  Shift+Tab в ангаре — следующий вид прямо в игре: основная → стекло → минимал → мини → основная. Выбор помнит каждое окно своё
+  (ключ — исходные look/mini/chart ссылки) и он важнее look из ссылки; Tab без Shift — «Подробнее», как и был.
   ?mini=1 — вторая, минимальная версия (с любыми другими параметрами): без карточки, сам силуэт бортом; внутри корпуса — только %,
   под танком — одна строка (в бою «урон · ±», в ангаре «до N-й — ещё …»). Ни плашек, ни полос, ни шкал.
   ?demo=loop|hangar|queue|battle|edge|mark|ended|after|result|nodata|first|max|low|dead|offmode|replay|offline
@@ -26,10 +28,15 @@
 html,body{margin:0;padding:0;background:transparent!important;overflow:hidden}
 html.bg,html.bg body{background:#101317!important}
 body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5;-webkit-font-smoothing:antialiased}
-#mk{width:380px}
+#mk{width:380px;position:relative}
 #mk,#mk *{animation:none!important;transition:none!important} /* движение — только твины на JS */
 #mkHint{margin:6px 14px 2px;padding:6px 10px;border-radius:4px;background:rgba(18,18,22,.94);box-shadow:inset 0 0 0 1px rgba(237,191,96,.45);font:700 12px/1.3 var(--fu);color:#edbf60}
 #mkHint[hidden],.w [hidden]{display:none!important}
+/* имя вида после Shift+Tab: всплыло у верха и ушло (JS-твин ≤ 1,1 с), в покое — hidden */
+#mkLook{position:absolute;left:50%;top:7px;z-index:30;padding:5px 11px 4px;border-radius:3px;background:rgba(14,15,18,.92);
+  box-shadow:inset 0 0 0 1px rgba(237,191,96,.6),0 2px 10px rgba(0,0,0,.55);font:800 11px/1 var(--fu);letter-spacing:2.2px;color:#ffda75;white-space:nowrap;transform:translateX(-50%)}
+#mkLook.sm{left:10px;top:4px;padding:4px 8px 3px;font-size:9.5px;letter-spacing:1.8px;transform:none} /* мини: мельче и в левый верхний угол — над стволом пусто, башня и антенна не закрыты */
+#mkLook[hidden]{display:none!important}
 /* карточка: 1cqw = 3,8 px при 380 px; цвет итога — переменные (их ставит JS-твин, не переход) */
 .w{--accent:rgb(237,191,96);--bright:rgb(255,240,189);--aura:rgba(237,180,77,.4);--faint:rgba(237,191,96,.094);--flash:rgba(237,191,96,.26);
   position:relative;width:380px;container-type:inline-size;isolation:isolate;color:#f5f1e5;font:14px/1.45 var(--fu);text-align:left}
@@ -204,7 +211,7 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 </style>
 </head>
 <body>
-<main id="mk" aria-hidden="true"><div id="mkCard"></div><div id="mkHint" hidden></div></main>
+<main id="mk" aria-hidden="true"><div id="mkCard"></div><div id="mkHint" hidden></div><div id="mkLook" hidden></div></main>
 <script src="img/marks-v2/map.js?v=2"></script>
 <script src="js/marks-v2-moe.js?v=1"></script>
 <script src="js/marks-v2-trace.js?v=1"></script>
@@ -217,7 +224,8 @@ const Q = new URLSearchParams(location.search);
 const DEMO = (() => { if (!Q.has('demo')) return ''; const v = String(Q.get('demo') || '').toLowerCase(); return v === '0' ? '' : !v || v === '1' ? 'loop' : v; })();
 const TEST = !DEMO && Q.get('test') === '1';
 const DEBUG = Q.get('debug') === '1';
-const MINI = /^(1|true|yes|on)$/i.test(String(Q.get('mini') || '')); // вторая, минимальная версия: только по ссылке ?mini=1
+const URL_MINI = /^(1|true|yes|on)$/i.test(String(Q.get('mini') || '')); // вторая, минимальная версия: по ссылке ?mini=1
+let MINI = URL_MINI;                                 // сейчас: ссылка, сохранённый выбор или Shift+Tab в ангаре (см. «Вид»)
 const MEM = !!(DEMO || TEST);                       // пример и проверки — без хранилища
 const SPEED = DEMO ? clamp(+Q.get('speed') || 1, .1, 8) : 1;
 const MO = window.WR && window.WR.moe;               // формулы и разбор — js/marks-moe.js
@@ -488,23 +496,30 @@ function mkMsg(m, raw) {
 const KEY_GAP = 1200, ALT_HOLD = 4000;
 let TAB_DOWN = false, TAB_AT = 0;
 const ALT = { L: 0, R: 0 };                           // когда нажат левый/правый Alt; 0 — отпущен
+// Shift+Tab (левый или правый Shift) в ангаре — следующий вид, «Подробнее» не трогает никогда. Shift, отпущенный вне игры, — как Alt: не дольше ALT_HOLD.
+const SHIFT = { L: 0, R: 0 };
+const modOn = (o, now) => (o.L && now - o.L < ALT_HOLD) || (o.R && now - o.R < ALT_HOLD);
 function keySeed(states) {
   const on = p => Array.isArray(states) && states.some(s => s && s.path === p && s.value === true), now = Date.now();
   TAB_DOWN = on('keyboard.KEY_TAB'); TAB_AT = TAB_DOWN ? now : 0;
   ALT.L = on('keyboard.KEY_LALT') ? now : 0; ALT.R = on('keyboard.KEY_RALT') ? now : 0;
+  SHIFT.L = on('keyboard.KEY_LSHIFT') ? now : 0; SHIFT.R = on('keyboard.KEY_RSHIFT') ? now : 0;
 }
 function keyEv(v) {
   const down = v.isKeyDown === true;
   if (v.key === 'KEY_TAB') tabKey(down);
   else if (v.key === 'KEY_LALT') ALT.L = down ? Date.now() : 0;
   else if (v.key === 'KEY_RALT') ALT.R = down ? Date.now() : 0;
+  else if (v.key === 'KEY_LSHIFT') SHIFT.L = down ? Date.now() : 0;
+  else if (v.key === 'KEY_RSHIFT') SHIFT.R = down ? Date.now() : 0;
 }
 function tabKey(down) {
   if (!down) { TAB_DOWN = false; return; }
   const now = Date.now(), held = TAB_DOWN && now - TAB_AT < KEY_GAP;
   TAB_DOWN = true; TAB_AT = now;
   if (held) return;
-  if ((ALT.L && now - ALT.L < ALT_HOLD) || (ALT.R && now - ALT.R < ALT_HOLD)) return;
+  if (modOn(ALT, now)) return;
+  if (modOn(SHIFT, now)) { lookKey(); return; }
   const c = CARD, tk = tagKey(M.hgTag);
   if (MINI || CHART_FULL || M.gstate !== 'hangar' || !M.hgShown || !M.hv || tagKey(M.hv.tag) !== tk) return;
   if (!c || c.kind !== 'hg' || c.tk !== tk || !c.vm || c.vm.low || !c.r.more || c.r.more.hidden) return;
@@ -1064,7 +1079,8 @@ function genericTr() {
   GEN = { asset: true, generic: true, id: 'generic', img, W, H, ox: 0, oy: 0, mk: [null, stripes(1), stripes(2), stripes(3)] };
   return GEN;
 }
-const HERO = new Map();     // tagKey -> {p, tr, err}
+const HERO = new Map();     // tagKey (+ '|m' в мини: там свой силуэт — бортом или общий) -> {p, tr, err}
+const hk = (tag, mini = MINI) => tagKey(tag) + (mini ? '|m' : ''), hkTag = k => k.split('|')[0];
 const HERO_NO = new Map();  // tagKey -> когда не вышло: 30 мин без запроса
 function imgP(src, cors) {
   return new Promise((res, rej) => {
@@ -1079,13 +1095,13 @@ function imgP(src, cors) {
 }
 // pre — заранее, пока тег не устоялся: только готовые картинки; трассировка и рендер WG — лишь для выбранного танка
 function heroLoad(tag, pre) {
-  const tk = tagKey(tag);
-  let h = HERO.get(tk);
+  const mini = MINI, tk = tagKey(tag), key = hk(tag, mini); // вид — на момент начала загрузки: Shift+Tab посреди неё правила этой записи не меняет
+  let h = HERO.get(key);
   if (h) return h.p;
   const id = sideId(tag);
   if (pre && !id) return null;
-  if (!DEMO) for (const k of Array.from(HERO.keys())) if (k !== tagKey(M.hgTag) && k !== tagKey(bt && bt.tag)) HERO.delete(k);
-  h = { p: null, tr: null, err: false }; HERO.set(tk, h);
+  if (!DEMO) for (const k of Array.from(HERO.keys())) if (hkTag(k) !== tagKey(M.hgTag) && hkTag(k) !== tagKey(bt && bt.tag)) HERO.delete(k);
+  h = { p: null, tr: null, err: false }; HERO.set(key, h);
   const t0 = performance.now(), realm = M.lesta ? 'ru' : 'eu';
   const viaAsset = () => Promise.all(['side-' + id, 'marks-' + id + '-1', 'marks-' + id + '-2', 'marks-' + id + '-3'].map(n => imgP('img/marks-v2/' + n + '.png?v=2')))
     .then(([side, m1, m2, m3]) => ({ asset: true, id, img: side, W: side.naturalWidth, H: side.naturalHeight, ox: 0, oy: 0, mk: [null, m1, m2, m3] }));
@@ -1098,13 +1114,13 @@ function heroLoad(tag, pre) {
   };
   const wanted = () => DEMO || tk === tagKey(M.hgTag) || tk === tagKey(bt && bt.tag);
   // мини: рендер WG (3/4) не показываем — ни сети, ни трассировки; нет силуэта бортом — общий силуэт
-  const later2 = MINI ? () => Promise.resolve(genericTr()) : viaTrace;
+  const later2 = mini ? () => Promise.resolve(genericTr()) : viaTrace;
   const fallback = e => { // готовых нет: дальше — только если танк уже выбран; иначе запись снимаем, без «не вышло»
     if (!pre || wanted()) return later2();
-    if (HERO.get(tk) === h) HERO.delete(tk);
+    if (HERO.get(key) === h) HERO.delete(key);
     return Promise.reject(Object.assign(new Error('[marks-v2] prefetch only'), { code: 'pre' }));
   };
-  h.p = (id ? viaAsset().catch(e => (MINI ? viaAsset() : Promise.reject(e))).catch(fallback) : later2()).then(tr => { // мини: сбой сети — ещё раз, потом общий силуэт
+  h.p = (id ? viaAsset().catch(e => (mini ? viaAsset() : Promise.reject(e))).catch(fallback) : later2()).then(tr => { // мини: сбой сети — ещё раз, потом общий силуэт
     h.tr = tr;
     dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.generic ? 'generic' : tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}${pre ? ' pre' : ''}`);
     return tr;
@@ -1112,7 +1128,7 @@ function heroLoad(tag, pre) {
   h.p.catch(() => {});
   return h.p;
 }
-const heroReady = tag => { const h = HERO.get(tagKey(tag)); return !!(h && (h.tr || h.err)); };
+const heroReady = tag => { const h = HERO.get(hk(tag)); return !!(h && (h.tr || h.err)); };
 function onHero(tag) {
   if (!CLK.live) return;
   const tk = tagKey(tag);
@@ -1124,7 +1140,7 @@ function onHero(tag) {
 let UID = 0;
 const devZ = () => (window.devicePixelRatio || 1) * (parseFloat($('#mk').style.zoom) || 1);
 // мини: печём близко к экранному размеру (уменьшение ≤ 2×, иначе на узком окне контур «лесенкой»); основной вид — как был
-const bakeScale = () => Math.round(clamp(MINI ? devZ() * 2 : devZ(), MINI ? 1 : 2, 3) * 4) / 4;
+const bakeScale = (mini = MINI) => Math.round(clamp(mini ? devZ() * 2 : devZ(), mini ? 1 : 2, 3) * 4) / 4;
 // полоса-кольцо, чуть выгнутая к казённику (как в v1)
 function ringPath(s, rw, hw, bow) { const c = bow * hw, x0 = s - rw / 2, x1 = s + rw / 2; return `M${x0} ${-hw}Q${x0 + 2 * c} 0 ${x0} ${hw}L${x1} ${hw}Q${x1 + 2 * c} 0 ${x1} ${-hw}Z`; }
 // источник рисования: силуэт и полосы в координатах картинки
@@ -1251,19 +1267,19 @@ function centroid(G, m) { // середина полосы — туда искр
 }
 const HERO_BASE = { compact: 129.2, glass: 152, minimal: 152 }, HERO_TOP = 12;
 // герой: слои контура (красный, золото), чёрный силуэт, полосы, «жар» полос, вспышка новой, свет по силуэту
-function heroBuild(tr, vm) {
-  const asset = !!tr.asset;
+function heroBuild(tr, vm, lk) { // lk — вид карточки (во время смены вида старая карточка ещё на экране)
+  const asset = !!tr.asset, mini = lk === 'mini';
   let G, key, bh;
-  if (MINI) { // мини: силуэт и есть виджет — во всю ширину, сверху поле под свечение
+  if (mini) { // мини: силуэт и есть виджет — во всю ширину, сверху поле под свечение
     G = miniG(tr); bh = G.y + G.dh - HERO_TOP;
     key = vm.tk + '|mini|' + (tr.generic ? 'g' : asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|' + G.ol + '|';
   } else {
     // рендер WG (вид 3/4): ствол смотрит вниз-влево — танк целиком над панелью, без захода на неё
-    const base = HERO_BASE[LOOK] || 129.2, lift = asset ? 0 : 36, bw = 380;
+    const base = HERO_BASE[lk] || 129.2, lift = asset ? 0 : 36, bw = 380;
     bh = asset ? base : Math.round(base * 1.36);
     const W = tr.W, H = tr.H, k = Math.min((bw - 20) / W, (bh - lift) / H), dw = W * k, dh = H * k;
-    G = { k, dw, dh, x: (bw - dw) / 2, y: HERO_TOP + bh - lift - dh, P: 18, s: bakeScale(), src: srcOf(tr) };
-    key = vm.tk + '|' + LOOK + '|' + (asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|';
+    G = { k, dw, dh, x: (bw - dw) / 2, y: HERO_TOP + bh - lift - dh, P: 18, s: bakeScale(false), src: srcOf(tr) };
+    key = vm.tk + '|' + lk + '|' + (asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|';
   }
   const dw = G.dw, dh = G.dh;
   const el = document.createElement('div'); el.className = 'hz';
@@ -1349,7 +1365,7 @@ function heroBuild(tr, vm) {
       tween(400, e => put(lerp(now, v, e)), { key: mw, ease: EASE.lin });
     },
   };
-  if (MINI) { // мини: место под % — по силуэту; в покое — заранее и для соседних видов числа (разрядность, знаки после запятой)
+  if (mini) { // мини: место под % — по силуэту; в покое — заранее и для соседних видов числа (разрядность, знаки после запятой)
     api.box = { x: G.x, y: G.y, w: dw, h: dh }; api.fitPct = tpl => miniFit(key, G, tpl); api.fitWant = [];
     const pre0 = api.prebake;
     api.prebake = () => pre0() || miniFitIdle(key, G, api.fitWant);
@@ -1357,11 +1373,11 @@ function heroBuild(tr, vm) {
   return api;
 }
 function heroMount(c, vm, late) {
-  const h = HERO.get(vm.tk), tr = h && h.tr;
+  const lk = c.look || lookNow(), mini = lk === 'mini', h = HERO.get(hk(vm.tk, mini)), tr = h && h.tr;
   if (!tr) { if (h && h.err) tog(c.el, 'nohero', true); return; }
-  if (MINI && !tr.asset) { tog(c.el, 'nohero', true); return; } // мини: только силуэт бортом, наклонный рендер WG 3/4 — нет
+  if (mini && !tr.asset) { tog(c.el, 'nohero', true); return; } // мини: только силуэт бортом, наклонный рендер WG 3/4 — нет
   tog(c.el, 'nohero', false); tog(c.el, 'fb', !tr.asset);
-  const H = heroBuild(tr, vm);
+  const H = heroBuild(tr, vm, lk);
   setS(c.r.hero, 'height', H.bh.toFixed(1) + 'px');
   c.r.hero.appendChild(H.el); c.hero = H;
   H.setPal(c.pal != null ? c.pal : vm.res === 'minus' ? 0 : 1); // сразу нужный цвет: второй контур — потом, в покое
@@ -1386,8 +1402,61 @@ const heroMarks = vm => (vm.view === 'hg' ? (vm.low ? 0 : vm.marks || 0) : vm.ri
 // ===== 8. Вид =====
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 const CLS = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
-const LOOK = (v => (['glass', 'compact', 'minimal'].indexOf(v) >= 0 ? v : 'compact'))(String(Q.get('look') || '').toLowerCase());
+const URL_LOOK = (v => (['glass', 'compact', 'minimal'].indexOf(v) >= 0 ? v : 'compact'))(String(Q.get('look') || '').toLowerCase());
+let LOOK = URL_LOOK;                                 // вид основной версии сейчас (в мини не виден, но помнится)
 const CHART_FULL = String(Q.get('chart') || '').toLowerCase() === 'full';
+// Вид: Shift+Tab в ангаре — по кругу. Выбор — в localStorage, ключ — исходные look/mini/chart ссылки: два окна на одном сайте
+// (одно с ?mini=1, другое без) помнят каждое своё. Сохранённый выбор важнее look из ссылки; автообновление ссылку не меняет — выбор остаётся.
+// Пример — без выбора; проверки (?test=1) — как и всё хранилище в них (MEM), только в памяти страницы: после перезагрузки — снова вид из ссылки.
+const LOOKS = ['compact', 'glass', 'minimal', 'mini'], LOOK_NAME = { compact: 'ОСНОВНАЯ', glass: 'СТЕКЛО', minimal: 'МИНИМАЛ', mini: 'МИНИ' };
+const LOOK_KEY = DEMO ? '' : 'mk2:look:' + [URL_LOOK, URL_MINI ? 1 : 0, String(Q.get('chart') || '').toLowerCase()].join('|');
+const lookNow = () => (MINI ? 'mini' : LOOK);
+function lookSet(v) { if (v === 'mini') MINI = true; else { MINI = false; LOOK = v; } }
+let LOOK_MEM = null;
+function lookStore(v) { // без v — прочитать
+  if (!LOOK_KEY) return null;
+  if (MEM) { if (v === undefined) return LOOK_MEM; LOOK_MEM = v; return null; }
+  try { if (v === undefined) return window.localStorage.getItem(LOOK_KEY); window.localStorage.setItem(LOOK_KEY, v); } catch (e) {}
+  return null;
+}
+(v => { if (LOOKS.indexOf(v) >= 0) lookSet(v); })(lookStore());
+let LK_N = 0;
+function lookKey() { // только ангар и показанная карточка танка; бой и загрузка — мимо
+  if (M.gstate !== 'hangar' || S.get('battle.isInBattle') === true || !M.hgShown || !CARD || CARD.view !== 'hg') return;
+  const next = LOOKS[(LOOKS.indexOf(lookNow()) + 1) % LOOKS.length];
+  lookSet(next); lookStore(next);
+  log('look ' + next);
+  lookGo();
+}
+// пересобрать карточку в новом виде с обычным входом; силуэт для нового вида (мини — свой) ждём ≤ 600 мс, иначе он въедет позже сам
+function lookGo() {
+  const n = ++LK_N, tag = M.hgTag, want = lookNow();
+  cancel(TH.lk); TH.lk = null;
+  const go = () => {
+    if (n !== LK_N) return;
+    LK_N++; cancel(TH.lk); TH.lk = null;
+    if (M.gstate !== 'hangar' || !M.hgShown || tagKey(M.hgTag) !== tagKey(tag)) return; // ушли из ангара или сменили танк — новый вид и так соберётся
+    if (CARD && CARD.look === want) { lookChip(want); return; } // уже собрали обычным путём
+    const vm = vmNow();
+    if (!vm || vm === KEEP_VIEW) return;
+    build(vm, true); lookChip(want);
+  };
+  if (!tag || heroReady(tag)) { go(); return; }
+  const p = heroLoad(tag);
+  if (p) p.then(() => { go(); onHero(tag); }, () => { go(); onHero(tag); });
+  TH.lk = later(600, go);
+}
+function lookChip(v) { // «СТЕКЛО» у верха: проявилось, постояло, ушло; в конце — hidden
+  const el = $('#mkLook'); if (!el) return;
+  const sm = v === 'mini', dx = sm ? '0' : '-50%';
+  setT(el, LOOK_NAME[v] || v); tog(el, 'sm', sm); hide(el, false);
+  tween(1050, (e, k) => {
+    if (k >= 1) { el.style.opacity = el.style.transform = ''; hide(el, true); return; }
+    el.style.opacity = (k < .14 ? k / .14 : k > .62 ? 1 - EASE.out2((k - .62) / .38) : 1).toFixed(3);
+    el.style.transform = `translate(${dx},${(k < .2 ? -5 * (1 - EASE.out3(k / .2)) : 0).toFixed(2)}px)`;
+  }, { key: el, ease: EASE.lin, back: true });
+}
+const lookChipOff = () => { const el = $('#mkLook'); if (el && !el.hidden) { el.style.opacity = el.style.transform = ''; hide(el, true); } };
 let EXP = CHART_FULL || ST.get('mk2:chart') === 1;  // «Подробнее» раскрыт (своё, у каждого зрителя)
 const MC = document.createElement('canvas').getContext('2d');
 function textW(s, font, ls = 0) { MC.font = font; return MC.measureText(String(s)).width + ls * String(s).length; }
@@ -1553,9 +1622,9 @@ function render(mode) {
 }
 let BUILDS = 0;
 function build(vm, enter) {
-  TW.clear(); BUILDS++;                               // пересборка гасит все твины
+  TW.clear(); BUILDS++; lookChipOff();                // пересборка гасит все твины (и имя вида — иначе застынет)
   const c = MINI ? miniBuild(vm) : vm.view === 'hg' ? hgBuild(vm) : vm.view === 'bt' && (vm.kind === 'main' || vm.kind === 'avg' || vm.kind === 'nobase') ? btBuild(vm) : cmpBuild(vm);
-  c.key = vm.key; c.view = vm.view; c.tk = vm.tk || ''; c.fontsStale = !FONTS_OK; c.palK = {};
+  c.key = vm.key; c.view = vm.view; c.tk = vm.tk || ''; c.fontsStale = !FONTS_OK; c.palK = {}; c.look = lookNow();
   $('#mkCard').replaceChildren(c.el); CARD = c;
   c.vm = vm;
   if (c.tk) heroMount(c, vm, false); else tog(c.el, 'nohero', true);
@@ -1620,7 +1689,7 @@ function statusApply(c, st, fx) {
 }
 function fitPct(c, txt, unit, ap, avail) { // большой % не должен залезть на дельту: шрифт меньше
   const el = c.r.pct; if (!el) return;
-  const base = { compact: 76, glass: 64.6, minimal: 87.4 }[LOOK], ls = { compact: -3.8, glass: -4.18, minimal: -6.84 }[LOOK];
+  const lk = c.look in HERO_BASE ? c.look : LOOK, base = { compact: 76, glass: 64.6, minimal: 87.4 }[lk], ls = { compact: -3.8, glass: -4.18, minimal: -6.84 }[lk];
   const w = textW(txt, `900 italic ${base}px Montserrat`, ls) + (unit ? textW('%', `900 italic ${base * .42}px Montserrat`) + base * .06 : 0) + (ap ? textW('≈', `900 ${base * .45}px Montserrat`) + base * .08 : 0);
   const ww = w * 1.07 + 4;                             // курсив и ≈ шире, чем меряет measureText
   const px = ww > avail ? Math.max(base * .62, base * avail / ww) : 0;
@@ -1690,7 +1759,7 @@ function hgApply(c, vm, mode) {
   else if (!(fx && r.pv._shown != null && fP(r.pv._shown) === fP(big.v))) setNum(r.pv, big.v, v => fP(v));
   hide(r.delta, !vm.delta);
   if (vm.delta) { setT(r.dv, fD(vm.delta.v) + '%'); setT(r.dn, vm.delta.n); }
-  fitPct(c, big.none ? '—' : fP(big.v), !big.none, big.ap && !big.none, LOOK === 'minimal' ? 336 : 336 - (vm.delta ? 84 : 0));
+  fitPct(c, big.none ? '—' : fP(big.v), !big.none, big.ap && !big.none, c.look === 'minimal' ? 336 : 336 - (vm.delta ? 84 : 0));
   setH(r.s1, vm.s1); setH(r.s2, vm.s2);
   setT(r.lbl, vm.secLabel); setT(r.tr, vm.trend);
   hgChart(c, vm, conf);
@@ -1842,7 +1911,7 @@ function btApply(c, vm, mode) {
   c.C = C;
   if (tick) countTo(r.pv, big.v, 700, fmtB); else setNum(r.pv, big.v, fmtB);
   hide(r.dv, vm.kind === 'nobase'); setT(r.dn, vm.dsmall);      // без базы — только подпись «урон + помощь»
-  fitPct(c, fmtB(big.v), !big.int, !!big.ap, LOOK === 'minimal' ? 336 : 336 - 96);
+  fitPct(c, fmtB(big.v), !big.int, !!big.ap, c.look === 'minimal' ? 336 : 336 - 96);
   if (vm.kind !== 'nobase') {
     if (tick) { countTo(r.num, C, 620, fI); bump(r.num, .13, 520); } else setNum(r.num, C, fI);
     if (tick && vm.kind === 'main') countTo(r.dv, vm.dP, 700, v => fD(v) + '%'); else setNum(r.dv, vm.dP, () => vm.dtxt);
@@ -1919,7 +1988,7 @@ function miniG(tr) { // во всю ширину; «тело» ≤ 100 px, то�
   const W = tr.W, H = tr.H, t = Math.min(bodyTop(tr), H * .4);
   const k = Math.min((MINI_W - 16) / W, MINI_HMAX / (H - t), (MINI_HMAX + MINI_ANT) / H), dw = W * k, dh = H * k;
   const ol = Math.round(Math.max(1.15, .95 / devZ()) * 20) / 20;   // контур — не тоньше ~1 пикселя экрана (узкое окно)
-  return { k, dw, dh, x: (MINI_W - dw) / 2, y: MINI_TOP, P: 18, s: bakeScale(), ol, src: srcOf(tr) };
+  return { k, dw, dh, x: (MINI_W - dw) / 2, y: MINI_TOP, P: 18, s: bakeScale(true), ol, src: srcOf(tr) };
 }
 // % так, как его кладёт DOM: по центру по ширине знаков, одна базовая линия; % — половинным кеглем с полем .08em
 function mDraw(x, tpl, f, cx, by) {
@@ -2238,7 +2307,7 @@ function mkZoom() {
 }
 function rebakeCheck() { // сменился масштаб — перепечь силуэт (пересборка карточки, тихо)
   const c = CARD;
-  if (!c || TH.rb || !c.hero || Math.abs(c.hero.s - bakeScale()) < .25) return;
+  if (!c || TH.rb || !c.hero || Math.abs(c.hero.s - bakeScale(c.kind === 'mini')) < .25) return;
   TH.rb = later(500, () => { TH.rb = null; if (!TW.size && CARD === c) softRender(true); });
 }
 function afterExpiry() { if (M.after && wall() - M.after.at > AFTER_MS) { M.after = null; render('quiet'); } }
@@ -2441,7 +2510,7 @@ if (!MO) { // формулы не загрузились (сбой сети пр
     const u = new URL(location.href); u.searchParams.set('_v', String(Date.now())); location.replace(u.toString());
   }, 30000);
 }
-log('page ' + document.lastModified + ' look=' + LOOK);
+log('page ' + document.lastModified + ' look=' + lookNow() + (lookNow() !== (URL_MINI ? 'mini' : URL_LOOK) ? ' (saved)' : ''));
 if (DEMO && Q.get('bg') && Q.get('bg') !== '0') document.documentElement.classList.add('bg'); // тёмный фон — только для снимков примера
 mkZoom();
 window.addEventListener('resize', mkZoom);
@@ -2450,7 +2519,7 @@ if (DEMO || TEST) { // крючки для проверок и примера
   window.mkMsg = obj => mkMsg(obj, JSON.stringify(obj));
   window.mkRaw = raw => mkMsg(JSON.parse(raw), raw);
   window.MKT = { M, get bt() { return bt; }, get S() { return S; }, get card() { return CARD; }, get builds() { return BUILDS; }, ST, SS, CURVES, HERO, TW, setFetch: f => { FETCH = f; }, render, step, CLK, evaluate, loadRec,
-    textW, look: LOOK, get exp() { return EXP; }, toggleChart, demo: { DT, st, dInit, dBattle, demoScenario, demoReset, demoSend } };
+    textW, get look() { return LOOK; }, get mini() { return MINI; }, get lookNow() { return lookNow(); }, lookKeyName: () => LOOK_KEY, get exp() { return EXP; }, toggleChart, demo: { DT, st, dInit, dBattle, demoScenario, demoReset, demoSend } };
 }
 window.mkIdleProbe = ms => new Promise(res => {
   let n = 0; const mo = new MutationObserver(l => { n += l.length; });
