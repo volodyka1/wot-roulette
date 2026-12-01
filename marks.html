@@ -10,6 +10,8 @@
   «Отметки на стволе» v2 в моде WotStat «Виджеты»: игрок и танк — из игры (только приём). Свёрстано в 380 px, растёт с шириной окна.
   Вид: силуэт танка строго бортом сверху (чёрный, контур и свечение цветом итога), цифры — в панели под ним. Красный — минус, золото — плюс или в ноль.
   ?look=compact (по умолчанию) | glass | minimal; ?chart=full — график всегда раскрыт.
+  ?mini=1 — вторая, минимальная версия (с любыми другими параметрами): без карточки, сам силуэт бортом; внутри корпуса — только %,
+  под танком — одна строка (в бою «урон · ±», в ангаре «до N-й — ещё …»). Ни плашек, ни полос, ни шкал.
   ?demo=loop|hangar|queue|battle|edge|mark|ended|after|result|nodata|first|max|low|dead|offmode|replay|offline
   (loop и demo=1 — 3 круга, потом покой на итоге; незнакомое имя — тихий кадр «ангар»; демо — только для браузера, не для мода)
   &tank=hacker|stk2|e100|is4|strv|ms1|<nation:Tag> &still=<мс> &speed=<x> &bg=1 (тёмный фон для снимков); ?test=1 — без связи, window.mkMsg(obj).
@@ -173,6 +175,32 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 .w .burst i{position:absolute;left:-3.5px;top:-1px;width:7px;height:2px;border-radius:1px;opacity:0;background:#ffd16a;box-shadow:0 0 6px #f5a524}
 .w .burst i.g{background:#fff;box-shadow:0 0 6px #fff0c2}
 .w .burst b{position:absolute;left:-17.5px;top:-17.5px;width:35px;height:35px;border-radius:50%;border:2px solid #f7cb6a;box-shadow:0 0 12px rgba(245,165,36,.6);opacity:0}
+/* ===== мини-вид (?mini=1): виджет — сам силуэт бортом; внутри корпуса только %, под танком одна строка. Больше ничего.
+   Место под % — из силуэта (JS), размеры — в px макета 380 (весь #mk масштабируется zoom). */
+.mw{--accent:rgb(237,191,96);--bright:rgb(255,240,189);--aura:rgba(237,180,77,.4);--faint:rgba(237,191,96,.094);--flash:rgba(237,191,96,.26);
+  position:relative;width:380px;height:136px;isolation:isolate;color:#f5f1e5;font:14px/1.45 var(--fu);text-align:left}
+.mw [hidden]{display:none!important}
+.mw .mt{position:absolute;left:0;top:0;width:380px;height:100%}
+.mw .hero{position:absolute;left:0;top:0;width:380px;z-index:1}
+.mw .hz,.mw .hin{position:absolute;inset:0}
+.mw .hero canvas{position:absolute;display:block}
+.mw .hero canvas.hot{opacity:0}
+.mw .mpt{position:absolute;z-index:3;text-align:center;white-space:nowrap;font:900 italic 40px/1 var(--fd);letter-spacing:0;color:var(--bright)}
+.mw .mpt b{font-weight:inherit}
+.mw .mpt .u{font-size:.5em;margin-left:.08em;color:var(--accent)}
+.mw .mln{position:absolute;left:0;right:0;z-index:4;text-align:center;white-space:nowrap;font:800 21px/24px var(--fu);color:#fff;
+  text-shadow:0 0 2px #000,0 0 4px #000,0 1px 2px #000}
+.mw .mln b{font-weight:inherit}
+.mw .mln em{font-style:normal;color:var(--accent)}
+.mw .mln.gold{color:#ffda75}
+.mw.dead .mpt{opacity:.45}
+.mw.dead .mln,.mw.dead .mln em,.mw.dim .mln,.mw.dim .mln em{color:#a9a5ae}
+.mw.off .mln{font:800 17px/22px var(--fu);color:#edbf60}
+.mw.off .mln i{display:inline-block;width:8px;height:8px;margin:0 8px 3px 0;border-radius:50%;background:#edbf60;opacity:.6;vertical-align:middle}
+.mw .fx{position:absolute;inset:0;z-index:9;pointer-events:none}
+.mw .burst{position:absolute;width:0;height:0}
+.mw .burst i{position:absolute;left:-3.5px;top:-1px;width:7px;height:2px;border-radius:1px;opacity:0;background:#ffd16a;box-shadow:0 0 6px #f5a524}
+.mw .burst i.g{background:#fff;box-shadow:0 0 6px #fff0c2}
 </style>
 </head>
 <body>
@@ -189,6 +217,7 @@ const Q = new URLSearchParams(location.search);
 const DEMO = (() => { if (!Q.has('demo')) return ''; const v = String(Q.get('demo') || '').toLowerCase(); return v === '0' ? '' : !v || v === '1' ? 'loop' : v; })();
 const TEST = !DEMO && Q.get('test') === '1';
 const DEBUG = Q.get('debug') === '1';
+const MINI = /^(1|true|yes|on)$/i.test(String(Q.get('mini') || '')); // вторая, минимальная версия: только по ссылке ?mini=1
 const MEM = !!(DEMO || TEST);                       // пример и проверки — без хранилища
 const SPEED = DEMO ? clamp(+Q.get('speed') || 1, .1, 8) : 1;
 const MO = window.WR && window.WR.moe;               // формулы и разбор — js/marks-moe.js
@@ -972,7 +1001,37 @@ function softRender(force) {
 // Готовые силуэты (img/marks-v2, 31 танк): чёрный силуэт + золотые полосы на том же холсте. Остальные — рендер WG из танкопедии
 // тем же чёрным силуэтом (полосы — только если трассировщик уверенно нашёл ствол). Значок API 160×100 — никогда.
 const SIDE = window.MK2_SIDE || {};
-const sideId = tag => SIDE[tagKey(tag)] || '';
+// мини: варианта танка нет в списке (KV-220 «Бета» и т. п.) — силуэт основного, без последнего «_хвоста»; основной вид — как был
+const sideAlias = k => { const i = k.lastIndexOf('_'); return i > 4 ? SIDE[k.slice(0, i)] || '' : ''; };
+const sideId = tag => SIDE[tagKey(tag)] || (MINI ? sideAlias(tagKey(tag)) : '');
+// мини: силуэта бортом нет (или не загрузился) — общий танк бортом, нарисованный здесь же (без сети), с тремя полосами на стволе
+let GEN = null;
+function genericTr() {
+  if (GEN) return GEN;
+  const W = 800, H = 232, mk = (draw) => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; draw(cv.getContext('2d')); return cv; };
+  const poly = (x, p) => { x.beginPath(); x.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) x.lineTo(p[i], p[i + 1]); x.closePath(); x.fill(); };
+  const img = mk(x => {
+    x.fillStyle = '#000';
+    x.fillRect(16, 64, 40, 30); x.fillRect(50, 71, 320, 16);                      // дульный тормоз, ствол
+    poly(x, [352, 54, 392, 50, 392, 110, 352, 106]);                               // маска
+    poly(x, [386, 42, 540, 32, 612, 44, 640, 70, 626, 126, 378, 128]);             // башня (низом — в корпус)
+    x.fillRect(512, 18, 50, 18); x.fillRect(522, 12, 30, 8);                       // командирская башенка
+    poly(x, [118, 124, 706, 116, 776, 138, 766, 154, 730, 186, 150, 186, 92, 152]); // корпус
+    x.beginPath(); x.moveTo(156, 172); x.lineTo(724, 172); x.arc(724, 200, 28, -Math.PI / 2, Math.PI / 2); x.lineTo(156, 228); x.arc(156, 200, 28, Math.PI / 2, Math.PI * 1.5); x.fill(); // гусеница
+    x.globalCompositeOperation = 'destination-out';                                // просветы между катками
+    for (let i = 0; i < 7; i++) poly(x, [214 + i * 76, 204, 240 + i * 76, 204, 233 + i * 76, 218, 221 + i * 76, 218]);
+    x.globalCompositeOperation = 'source-over';
+  });
+  const stripes = n => mk(x => {
+    for (let i = 0; i < n; i++) {
+      const cx = 214 + i * 20, g = x.createLinearGradient(0, 62, 0, 96);
+      g.addColorStop(0, '#fff4d2'); g.addColorStop(.45, '#ffd25e'); g.addColorStop(1, '#d48a10');
+      x.fillStyle = g; x.fillRect(cx - 4, 62, 8, 34);
+    }
+  });
+  GEN = { asset: true, generic: true, id: 'generic', img, W, H, ox: 0, oy: 0, mk: [null, stripes(1), stripes(2), stripes(3)] };
+  return GEN;
+}
 const HERO = new Map();     // tagKey -> {p, tr, err}
 const HERO_NO = new Map();  // tagKey -> когда не вышло: 30 мин без запроса
 function imgP(src, cors) {
@@ -1006,14 +1065,16 @@ function heroLoad(tag, pre) {
     return MK.trace(tag, { realm }).then(r => Object.assign({ img: r.img }, r.sil), e => (e && e.code === 'img' ? Promise.reject(e) : viaPlain()));
   };
   const wanted = () => DEMO || tk === tagKey(M.hgTag) || tk === tagKey(bt && bt.tag);
+  // мини: рендер WG (3/4) не показываем — ни сети, ни трассировки; нет силуэта бортом — общий силуэт
+  const later2 = MINI ? () => Promise.resolve(genericTr()) : viaTrace;
   const fallback = e => { // готовых нет: дальше — только если танк уже выбран; иначе запись снимаем, без «не вышло»
-    if (!pre || wanted()) return viaTrace();
+    if (!pre || wanted()) return later2();
     if (HERO.get(tk) === h) HERO.delete(tk);
     return Promise.reject(Object.assign(new Error('[marks-v2] prefetch only'), { code: 'pre' }));
   };
-  h.p = (id ? viaAsset().catch(fallback) : viaTrace()).then(tr => {
+  h.p = (id ? viaAsset().catch(e => (MINI ? viaAsset() : Promise.reject(e))).catch(fallback) : later2()).then(tr => { // мини: сбой сети — ещё раз, потом общий силуэт
     h.tr = tr;
-    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}${pre ? ' pre' : ''}`);
+    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.generic ? 'generic' : tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}${pre ? ' pre' : ''}`);
     return tr;
   }, e => { if (e && e.code === 'pre') throw e; h.err = true; HERO_NO.set(tk, Date.now()); dbg(`hero fail tag=${tag} ${e && e.code || ''}`); throw e; });
   h.p.catch(() => {});
@@ -1029,7 +1090,9 @@ function onHero(tag) {
   heroMount(c, c.vm, true);
 }
 let UID = 0;
-const bakeScale = () => Math.round(clamp((window.devicePixelRatio || 1) * (parseFloat($('#mk').style.zoom) || 1), 2, 3) * 4) / 4;
+const devZ = () => (window.devicePixelRatio || 1) * (parseFloat($('#mk').style.zoom) || 1);
+// мини: печём близко к экранному размеру (уменьшение ≤ 2×, иначе на узком окне контур «лесенкой»); основной вид — как был
+const bakeScale = () => Math.round(clamp(MINI ? devZ() * 2 : devZ(), MINI ? 1 : 2, 3) * 4) / 4;
 // полоса-кольцо, чуть выгнутая к казённику (как в v1)
 function ringPath(s, rw, hw, bow) { const c = bow * hw, x0 = s - rw / 2, x1 = s + rw / 2; return `M${x0} ${-hw}Q${x0 + 2 * c} 0 ${x0} ${hw}L${x1} ${hw}Q${x1 + 2 * c} 0 ${x1} ${-hw}Z`; }
 // источник рисования: силуэт и полосы в координатах картинки
@@ -1103,7 +1166,7 @@ function tint(G, color, draw) {
 const bakeBody = G => tint(G, '#000', x => G.src.sil(x));
 // контур (слева, справа, сверху — как цепочка drop-shadow в макете) и мягкое свечение; внутренность вырезана — слои можно смешивать
 function bakeOutline(G, col, aura, body) {
-  const sh = tint(G, col, x => G.src.sil(x)), ring = mkCanvas(G), rx = ring.getContext('2d'), o = G.s * 1.15;
+  const sh = tint(G, col, x => G.src.sil(x)), ring = mkCanvas(G), rx = ring.getContext('2d'), o = G.s * (G.ol || 1.15);
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1]]) rx.drawImage(sh, dx * o, dy * o);
   const cv = mkCanvas(G), x = cv.getContext('2d');
   x.shadowColor = aura; x.shadowBlur = 14 * G.s; x.globalAlpha = .6; x.drawImage(ring, 0, 0);
@@ -1157,11 +1220,20 @@ function centroid(G, m) { // середина полосы — туда искр
 const HERO_BASE = { compact: 129.2, glass: 152, minimal: 152 }, HERO_TOP = 12;
 // герой: слои контура (красный, золото), чёрный силуэт, полосы, «жар» полос, вспышка новой, свет по силуэту
 function heroBuild(tr, vm) {
-  // рендер WG (вид 3/4): ствол смотрит вниз-влево — танк целиком над панелью, без захода на неё
-  const asset = !!tr.asset, base = HERO_BASE[LOOK] || 129.2, bh = asset ? base : Math.round(base * 1.36), lift = asset ? 0 : 36, bw = 380;
-  const W = tr.W, H = tr.H, k = Math.min((bw - 20) / W, (bh - lift) / H), dw = W * k, dh = H * k;
-  const G = { k, dw, dh, x: (bw - dw) / 2, y: HERO_TOP + bh - lift - dh, P: 18, s: bakeScale(), src: srcOf(tr) };
-  const key = vm.tk + '|' + LOOK + '|' + (asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|';
+  const asset = !!tr.asset;
+  let G, key, bh;
+  if (MINI) { // мини: силуэт и есть виджет — во всю ширину, сверху поле под свечение
+    G = miniG(tr); bh = G.y + G.dh - HERO_TOP;
+    key = vm.tk + '|mini|' + (tr.generic ? 'g' : asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|' + G.ol + '|';
+  } else {
+    // рендер WG (вид 3/4): ствол смотрит вниз-влево — танк целиком над панелью, без захода на неё
+    const base = HERO_BASE[LOOK] || 129.2, lift = asset ? 0 : 36, bw = 380;
+    bh = asset ? base : Math.round(base * 1.36);
+    const W = tr.W, H = tr.H, k = Math.min((bw - 20) / W, (bh - lift) / H), dw = W * k, dh = H * k;
+    G = { k, dw, dh, x: (bw - dw) / 2, y: HERO_TOP + bh - lift - dh, P: 18, s: bakeScale(), src: srcOf(tr) };
+    key = vm.tk + '|' + LOOK + '|' + (asset ? 'a' : tr.plain ? 'p' : 't') + '|' + G.s + '|';
+  }
+  const dw = G.dw, dh = G.dh;
   const el = document.createElement('div'); el.className = 'hz';
   const inn = document.createElement('div'); inn.className = 'hin'; el.appendChild(inn);
   const body = bkGet(key + 'b', () => bakeBody(G));
@@ -1245,11 +1317,17 @@ function heroBuild(tr, vm) {
       tween(400, e => put(lerp(now, v, e)), { key: mw, ease: EASE.lin });
     },
   };
+  if (MINI) { // мини: место под % — по силуэту; в покое — заранее и для соседних видов числа (разрядность, знаки после запятой)
+    api.box = { x: G.x, y: G.y, w: dw, h: dh }; api.fitPct = tpl => miniFit(key, G, tpl); api.fitWant = [];
+    const pre0 = api.prebake;
+    api.prebake = () => pre0() || miniFitIdle(key, G, api.fitWant);
+  }
   return api;
 }
 function heroMount(c, vm, late) {
   const h = HERO.get(vm.tk), tr = h && h.tr;
   if (!tr) { if (h && h.err) tog(c.el, 'nohero', true); return; }
+  if (MINI && !tr.asset) { tog(c.el, 'nohero', true); return; } // мини: только силуэт бортом, наклонный рендер WG 3/4 — нет
   tog(c.el, 'nohero', false); tog(c.el, 'fb', !tr.asset);
   const H = heroBuild(tr, vm);
   setS(c.r.hero, 'height', H.bh.toFixed(1) + 'px');
@@ -1257,7 +1335,8 @@ function heroMount(c, vm, late) {
   H.setPal(c.pal != null ? c.pal : vm.res === 'minus' ? 0 : 1); // сразу нужный цвет: второй контур — потом, в покое
   H.setMarks(heroMarks(vm), false);
   if (vm.low || (vm.view === 'bt' && vm.dead && !vm.ended) || vm.kind === 'offmode' || vm.kind === 'replay') H.dim(.3, false);
-  if (late) { const hl = holdStart(); try { slideIn(H.el, 500, 36, 0, 2); } finally { holdEnd(hl); } idleBake(c); }
+  if (c.kind === 'mini' && c.mv) { if (c.mv.dim || c.mv.dead) H.dim(.3, false); miniPlace(c, c.mv); }
+  if (late) { const hl = holdStart(); try { if (c.kind === 'mini') slideIn(c.r.mt, 500, 16, 0, 2); else slideIn(H.el, 500, 36, 0, 2); } finally { holdEnd(hl); } idleBake(c); }
 }
 // в покое (после входа, без эффектов) допечь то, что понадобится позже: второй цвет контура, свет по силуэту, «жар» полос
 function idleBake(c, n = 0) {
@@ -1443,19 +1522,19 @@ function render(mode) {
 let BUILDS = 0;
 function build(vm, enter) {
   TW.clear(); BUILDS++;                               // пересборка гасит все твины
-  const c = vm.view === 'hg' ? hgBuild(vm) : vm.view === 'bt' && (vm.kind === 'main' || vm.kind === 'avg' || vm.kind === 'nobase') ? btBuild(vm) : cmpBuild(vm);
+  const c = MINI ? miniBuild(vm) : vm.view === 'hg' ? hgBuild(vm) : vm.view === 'bt' && (vm.kind === 'main' || vm.kind === 'avg' || vm.kind === 'nobase') ? btBuild(vm) : cmpBuild(vm);
   c.key = vm.key; c.view = vm.view; c.tk = vm.tk || ''; c.fontsStale = !FONTS_OK; c.palK = {};
   $('#mkCard').replaceChildren(c.el); CARD = c;
   c.vm = vm;
   if (c.tk) heroMount(c, vm, false); else tog(c.el, 'nohero', true);
   c.vm = null;
   apply(c, vm, 'set');
-  if (enter) { const hl = holdStart(); try { (c.kind === 'hg' ? hgEnter : c.kind === 'bt' ? btEnter : cmpEnter)(c, vm); } finally { holdEnd(hl); } }
+  if (enter) { const hl = holdStart(); try { (c.kind === 'mini' ? miniEnter : c.kind === 'hg' ? hgEnter : c.kind === 'bt' ? btEnter : cmpEnter)(c, vm); } finally { holdEnd(hl); } }
   if (c.hero) idleBake(c);
   dbg('build ' + vm.key + (enter ? ' enter' : ''));
 }
 function apply(c, vm, mode) {
-  if (c.kind === 'hg') hgApply(c, vm, mode); else if (c.kind === 'bt') btApply(c, vm, mode); else cmpApply(c, vm);
+  if (c.kind === 'mini') miniApply(c, vm, mode); else if (c.kind === 'hg') hgApply(c, vm, mode); else if (c.kind === 'bt') btApply(c, vm, mode); else cmpApply(c, vm);
   c.vm = vm;
 }
 function shell(cls, inner) {
@@ -1780,6 +1859,323 @@ function cmpEnter(c) {
   const r = c.r;
   if (c.hero) slideIn(c.hero.el, 700, 36, 0, 2);
   [r.veh, r.msg].forEach((el, i) => el && slideIn(el, 480, 18, 80 + i * 70));
+}
+// ===== 8b. Мини-вид (?mini=1): сам силуэт бортом; внутри корпуса — только %, под танком — одна строка =====
+// Данные — те же hgVM/btVM; силуэт, контур, полосы, свет — тот же герой. Только готовые силуэты бортом: рендер WG 3/4 (наклонный) — никогда.
+const MINI_W = 380, MINI_TOP = 8, MINI_HMAX = 100, MINI_ANT = 22, MPAD = 3.5, MFMAX = 46, MFMIN = 12, MFOK = 28;
+const MFAM = 'Montserrat,Inter,system-ui,sans-serif';  // как --fd: иначе недостающий знак холст и DOM возьмут из разных шрифтов
+const MLN = 21, MLN_FONT = `800 ${MLN}px Inter,system-ui,sans-serif`, MLN_W = 366;
+// где начинается «тело» танка: выше — тонкое (антенна, прицел, перископ). Высоту по нему не считаем — оно уходит в поле сверху (≤ 22 px)
+function bodyTop(tr) {
+  if (tr._bt != null) return tr._bt;
+  tr._bt = 0;
+  try {
+    const q = 2, W = Math.ceil(tr.W / q), H = Math.ceil(tr.H / q), cv = document.createElement('canvas'); cv.width = W; cv.height = H; // вдвое мельче: хватает
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(tr.img, 0, 0, tr.W / q, tr.H / q);
+    const d = x.getImageData(0, 0, W, H).data; cv.width = cv.height = 0;
+    const thr = Math.max(4, W * .04), n = Math.max(2, Math.round(H * .03));
+    for (let y = 0, ok = 0; y < H; y++) {
+      let run = 0, wide = false;
+      for (let i = y * W * 4 + 3, e = i + W * 4; i < e && !wide; i += 4) { if (d[i] > 200) { if (++run >= thr) wide = true; } else run = 0; }
+      if (!wide) { ok = 0; continue; }
+      if (++ok >= n) { tr._bt = (y - n + 1) * q; break; }
+    }
+  } catch (e) {}
+  return tr._bt;
+}
+function miniG(tr) { // во всю ширину; «тело» ≤ 100 px, тонкое сверху — ещё ≤ 22 px
+  const W = tr.W, H = tr.H, t = Math.min(bodyTop(tr), H * .4);
+  const k = Math.min((MINI_W - 16) / W, MINI_HMAX / (H - t), (MINI_HMAX + MINI_ANT) / H), dw = W * k, dh = H * k;
+  const ol = Math.round(Math.max(1.15, .95 / devZ()) * 20) / 20;   // контур — не тоньше ~1 пикселя экрана (узкое окно)
+  return { k, dw, dh, x: (MINI_W - dw) / 2, y: MINI_TOP, P: 18, s: bakeScale(), ol, src: srcOf(tr) };
+}
+// % так, как его кладёт DOM: по центру по ширине знаков, одна базовая линия; % — половинным кеглем с полем .08em
+function mDraw(x, tpl, f, cx, by) {
+  const B = `900 italic ${f}px ${MFAM}`, S = `900 italic ${f / 2}px ${MFAM}`;
+  x.font = B; const dw = x.measureText(tpl.s).width;
+  x.font = S; const uw = tpl.u ? .04 * f + x.measureText('%').width : 0;
+  const px = cx - (dw + uw) / 2;
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#000';
+  x.font = B; x.fillText(tpl.s, px, by);
+  if (tpl.u) { x.font = S; x.fillText('%', px + dw + .04 * f, by); }
+}
+let MDIG = null;
+function mWide() { // самая широкая цифра: под неё место, пока число бежит
+  if (MDIG && MDIG.ok === FONTS_OK) return MDIG.d;
+  MC.font = `900 italic 100px ${MFAM}`; let d = '0', w = 0;
+  for (let i = 0; i < 10; i++) { const v = MC.measureText(String(i)).width; if (v > w + .01) { w = v; d = String(i); } }
+  MDIG = { ok: FONTS_OK, d }; return d;
+}
+const mTpl = (P, v) => ({ s: P.fmt(v).replace(/\d/g, mWide()), u: !P.int });
+const mKey = t => t.s + (t.u ? '%' : '');
+const mWidth = t => { const i = mInk(t); return i.l + i.r; };
+// соседние виды числа (разрядность ±, 1 или 2 знака после запятой) — их место считаем заранее, в покое
+function mVariants(P) {
+  if (P.int) return [];
+  const D = mWide(), out = [];
+  for (const n of [1, 2, 3]) for (const dd of [1, 2]) out.push({ s: D.repeat(n) + ',' + D.repeat(dd), u: true });
+  return out;
+}
+const MINK = new Map();
+function mInk(tpl) { // «чернила» на 1 px кегля: от центра влево/вправо, над и под базовой линией
+  const k = mKey(tpl) + '|' + FONTS_OK; let m = MINK.get(k);
+  if (m) return m;
+  const F = 50, W = 600, H = 150, cx = 300, by = 100;
+  m = { l: 1.6, r: 1.6, a: .75, d: .16 };
+  try {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    mDraw(x, tpl, F, cx, by);
+    const d = x.getImageData(0, 0, W, H).data; let x0 = W, x1 = -1, y0 = H, y1 = -1;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (d[(j * W + i) * 4 + 3] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    cv.width = cv.height = 0;
+    if (x1 >= 0) m = { l: (cx - x0) / F, r: (x1 + 1 - cx) / F, a: (by - y0) / F, d: (y1 + 1 - by) / F };
+  } catch (e) {}
+  MINK.set(k, m); return m;
+}
+// сужение маски квадратом r: точка остаётся, только если всё вокруг на r px — силуэт (за краем — нет)
+function erode(a, W, H, r) {
+  const t = new Uint8Array(W * H), o = new Uint8Array(W * H), n = 2 * r + 1, run = new Int32Array(Math.max(W, H));
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) run[x] = a[row + x] ? (x ? run[x - 1] : 0) + 1 : 0;
+    for (let x = r; x + r < W; x++) t[row + x] = run[x + r] >= n ? 1 : 0;
+  }
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) run[y] = t[y * W + x] ? (y ? run[y - 1] : 0) + 1 : 0;
+    for (let y = r; y + r < H; y++) o[y * W + x] = run[y + r] >= n ? 1 : 0;
+  }
+  return o;
+}
+// наибольший прямоугольник внутри маски, куда строка встанет самым крупным кеглем: f = min(h / hk, w / wk, maxF)
+function bestRect(solid, W, H, wk, hk, maxF) {
+  let best = null;
+  const col = new Uint8Array(W);
+  for (let t = 0; t < H; t++) {
+    col.fill(1);
+    for (let b = t; b < H; b++) {
+      const row = b * W, fh = (b - t + 1) / hk;
+      let any = 0, run = 0, start = 0;
+      if (best && fh <= best.f + .01) { for (let x = 0; x < W; x++) any |= (col[x] &= solid[row + x]); if (!any) break; continue; } // по высоте не крупнее — только сужаем
+      for (let x = 0; x < W; x++) {
+        if (col[x] &= solid[row + x]) {
+          any = 1; if (!run) start = x; run++;
+          const f = Math.min(fh, run / wk, maxF);
+          if (!best || f > best.f + .01) best = { f, x: start, y: t, w: run, h: b - t + 1 };
+        } else run = 0;
+      }
+      if (!any) break;
+    }
+  }
+  return best;
+}
+const MMASK = new Map();   // ключ печи -> маска силуэта, сужённая на MPAD (≤ 8 танков)
+const MSS = 2;             // маска — вдвое мельче пикселя макета: как печётся силуэт (щёлки и лючки в 1 px не теряются)
+function miniMask(key, G) {
+  if (MMASK.has(key)) { const m = MMASK.get(key); MMASK.delete(key); MMASK.set(key, m); return m; }
+  let m = null; const t0 = performance.now();
+  try {
+    const W = MINI_W, H = Math.ceil(G.y + G.dh) + 2, W2 = W * MSS, H2 = H * MSS, cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+    const x = cv.getContext('2d', { willReadFrequently: true });
+    x.setTransform(G.k * MSS, 0, 0, G.k * MSS, G.x * MSS, G.y * MSS); G.src.sil(x);
+    const a = x.getImageData(0, 0, W2, H2).data; cv.width = cv.height = 0;
+    const raw = new Uint8Array(W2 * H2);
+    for (let i = 0; i < W2 * H2; i++) raw[i] = a[i * 4 + 3] > 200 ? 1 : 0; // только сплошной чёрный: полупрозрачный край — уже не корпус
+    const fine = erode(raw, W2, H2, MPAD * MSS), solid = new Uint8Array(W * H); // место в пикселях макета — только где сплошь вся клетка
+    for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+      let v = 1;
+      for (let j = 0; j < MSS && v; j++) for (let i = 0; i < MSS; i++) if (!fine[(y * MSS + j) * W2 + xx * MSS + i]) { v = 0; break; }
+      solid[y * W + xx] = v;
+    }
+    m = { W, H, W2, H2, fine, solid, fits: new Map() };
+  } catch (e) { m = null; }
+  dbg(`mini mask ${key} ms=${Math.round(performance.now() - t0)}${m ? '' : ' unreadable'}`);
+  MMASK.set(key, m); while (MMASK.size > 8) MMASK.delete(MMASK.keys().next().value);
+  return m;
+}
+// проверка нарисованным (в мелкой сетке, только в рамке строки): ни одного пикселя знака вне сужённой маски
+function miniInside(m, tpl, f, cx, by, ink) {
+  const S = MSS, x0 = Math.floor((cx - ink.l * f - 2) * S), x1 = Math.ceil((cx + ink.r * f + 2) * S);
+  const y0 = Math.floor((by - ink.a * f - 2) * S), y1 = Math.ceil((by + ink.d * f + 2) * S);
+  if (x0 < 0 || y0 < 0 || x1 > m.W2 || y1 > m.H2) return false;
+  try {
+    const w = x1 - x0, h = y1 - y0, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.setTransform(S, 0, 0, S, -x0, -y0); mDraw(x, tpl, f, cx, by);
+    const d = x.getImageData(0, 0, w, h).data; cv.width = cv.height = 0;
+    for (let j = 0; j < h; j++) { const row = (y0 + j) * m.W2 + x0; for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] && !m.fine[row + i]) return false; }
+    return true;
+  } catch (e) { return false; }
+}
+function miniFit(key, G, tpl) { // -> { cx, by, f } (центр строки, базовая линия, кегль) или null
+  const m = miniMask(key, G);
+  if (!m) return null;
+  const fk = mKey(tpl) + '|' + FONTS_OK;
+  if (m.fits.has(fk)) return m.fits.get(fk);
+  const t0 = performance.now(), ink = mInk(tpl);
+  const R = bestRect(m.solid, m.W, m.H, 2 * Math.max(ink.l, ink.r) * 1.04, (ink.a + ink.d) * 1.04, MFMAX);
+  let o = null, n = 0;
+  if (R && R.f >= MFMIN) { // рамка почти всегда годится сразу; нет — делением пополам (≤ 6 проверок)
+    const cx = R.x + R.w / 2, cy = R.y + R.h / 2, at = f => ({ cx, by: cy + (ink.a - ink.d) * f / 2, f });
+    const ok = f => { n++; const p = at(f); return miniInside(m, tpl, f, p.cx, p.by, ink); };
+    let hi = Math.floor(R.f * 10) / 10;
+    if (ok(hi)) o = at(hi);
+    else if (ok(MFMIN)) {
+      let lo = MFMIN;
+      for (let i = 0; i < 5 && hi - lo > .4; i++) { const mid = Math.floor((lo + hi) * 5) / 10; if (mid <= lo) break; if (ok(mid)) lo = mid; else hi = mid; }
+      o = at(lo);
+    }
+  }
+  m.fits.set(fk, o);
+  dbg(`mini fit ${mKey(tpl)} ms=${Math.round(performance.now() - t0)} n=${n} f=${o ? o.f.toFixed(1) : '-'}${R ? ` R=${R.x},${R.y},${R.w}x${R.h}` : ''}`);
+  return o;
+}
+function miniFitIdle(key, G, list) { // в покое: одно место за заход
+  const m = MMASK.get(key);
+  if (!m) return false;
+  for (const t of list) if (!m.fits.has(mKey(t) + '|' + FONTS_OK)) { miniFit(key, G, t); return true; }
+  return false;
+}
+const px1 = v => Math.round(v * 10) / 10 + 'px';
+function mBox(el, x, y, w, h) { if (!el) return; setS(el, 'left', px1(x)); setS(el, 'top', px1(y)); if (w != null) setS(el, 'width', px1(w)); if (h != null) setS(el, 'height', px1(h)); }
+const busy = el => { for (const t of TW) if (t.key === el) return true; return false; };
+const fl1 = v => Math.floor(v * 10 + 1e-6) / 10;     // 1 знак — вниз: у порога не покажет «85,0», пока его нет
+// что показать: % в корпусе и одна строка (lc — урон, ld — ± в строке; оба считаются твином)
+function miniModel(vm) {
+  const o = { pct: null, ln: '', lc: null, ld: null, gold: false, dim: false, dead: false, off: false };
+  if (vm.view === 'off') { o.off = true; o.ln = '<i></i>нет связи с игрой'; return o; }
+  if (vm.view === 'hg') {
+    if (vm.low) { o.dim = true; o.ln = 'вне зачёта'; return o; }
+    if (vm.big.none) { o.dim = !M.queue; o.ln = M.queue ? 'в очереди' : vm.sub === 'fresh' ? 'боёв ещё нет' : 'нет данных'; return o; }
+    const P = vm.big.v, n = vm.marks || 0;
+    o.pct = { v: P, fmt: v => fP(v), alt: v => fP(fl1(v), 1) };
+    const a = M.after && tagKey(M.after.tag) === vm.tk && wall() - M.after.at < AFTER_MS ? M.after : null;
+    if (M.queue) o.ln = 'в очереди';
+    else if (a && a.state === 'confirmed' && a.up) { o.ln = `★ ${MO.ord(a.mk)} отметка получена`; o.gold = true; }
+    else if (a) { o.ln = (a.state === 'confirmed' ? 'за бой' : 'за бой примерно') + ' <em class="ld"></em>'; o.ld = { v: a.dP, fmt: v => fD(v) + '%' }; }
+    else o.ln = n >= 3 ? 'все 3 отметки' : `до ${MO.ordG(n + 1)} — ещё <em>${fP(Math.max(0, MO.T[n] - P))}%</em>`;
+    return o;
+  }
+  o.dead = vm.dead && !vm.ended;
+  if (vm.kind === 'replay' || vm.kind === 'offmode') { o.dim = true; o.ln = 'вне зачёта'; return o; }
+  const cnt = { v: vm.C || 0, fmt: fI };
+  if (vm.kind === 'nobase') { o.ln = '<b class="lc"></b> урона · нет данных'; o.lc = cnt; return o; }
+  const avg = vm.kind === 'avg', g = vm.goal || { type: 'none' }, sec = vm.cross === 'secure', rough = !!vm.big.rough;
+  // цель-отметка ещё не взята — число не переходит порог раньше строки «★ … будет»
+  const cap = !avg && g.type === 'mark' && !sec && g.T != null ? g.T - (rough ? .06 : .011) : Infinity;
+  o.pct = avg ? { v: vm.big.v, int: true, fmt: fI } : { v: Math.min(vm.big.v, cap), fmt: v => fmtBig(v, rough), alt: rough ? null : v => fP(fl1(v), 1) };
+  o.ld = avg ? { v: vm.dP, fmt: v => { const d = Math.round(v); return (d >= 1 ? '+' : d <= -1 ? '−' : '±') + fI(Math.abs(d)); } } : { v: vm.dP, fmt: v => fD(v) + '%' };
+  if (vm.ended) o.ln = 'итог примерно <em class="ld"></em>';
+  else if (sec && g.type === 'mark') { o.ln = `★ ${MO.ord(g.n)} отметка будет · <em class="ld"></em>`; o.gold = true; }
+  else { o.ln = '<b class="lc"></b> урона · <em class="ld"></em>'; o.lc = cnt; }
+  return o;
+}
+function miniBuild() {
+  const el = html('<div class="mw"><div class="mt"><div class="hero"></div><div class="mpt" hidden><b class="pv"></b><span class="u">%</span></div></div><div class="mln"></div><div class="fx"></div></div>');
+  const q = s => $(s, el);
+  return { kind: 'mini', el, hero: null, C: null, r: { mt: q('.mt'), hero: q('.hero'), pt: q('.mpt'), pv: q('.pv'), u: q('.u'), ln: q('.mln'), lc: null, ld: null, fx: q('.fx') } };
+}
+// раскладка: % — в наибольшем месте внутри корпуса (проверено по силуэту), строка — под гусеницами.
+// Танк ещё грузится — его место держим, % не показываем: не прыгает сверху в корпус
+function miniPlace(c, mv) {
+  const r = c.r, el = c.el, H = c.hero && c.hero.box ? c.hero : null;
+  if (mv.off) { hide(r.pt, true); setS(r.ln, 'top', '2px'); setS(el, 'height', '26px'); return; }
+  const P = mv.pct;
+  hide(r.pt, !P || !H);
+  if (P && H) {
+    let tpl = mTpl(P, P.v), o = H.fitPct(tpl);
+    if (P.alt && (!o || o.f < MFOK)) { // низкий длинный корпус: 2 знака после запятой — мелко; 1 знак — крупнее
+      const t2 = mTpl({ fmt: P.alt }, P.v), o2 = H.fitPct(t2);
+      if (o2 && (!o || o2.f > o.f * 1.08)) {
+        P.fmt = P.alt; tpl = t2; o = o2;
+        if (r.pv._shown != null && !busy(r.pv)) setT(r.pv, P.fmt(r.pv._shown));
+      }
+      P.alt = null;
+    }
+    // число сейчас побежит от прежнего: место — под более широкое из двух (иначе на миг выйдет за контур), потом — под итоговое
+    const sh = r.pv._shown;
+    if (sh != null && o) {
+      const t0 = mTpl(P, sh);
+      if (mKey(t0) !== mKey(tpl) && mWidth(t0) > mWidth(tpl)) {
+        const o0 = H.fitPct(t0);
+        if (o0 && o0.f < o.f) { o = o0; tpl = t0; vlater(760, () => { if (CARD === c && c.mv === mv) miniPlace(c, mv); }); }
+      }
+    }
+    H.fitWant = mVariants(P);
+    if (!o) { const b = H.box, f = Math.max(MFMIN, Math.min(b.h * .28, 30)), ink = mInk(tpl); o = { cx: b.x + b.w * .55, by: b.y + b.h * .5 + (ink.a - ink.d) * f / 2, f }; } // силуэт не читается — по рамке
+    // строка line-height 1: базовая линия — на o.by. Вёрстка берёт подъём и спуск шрифта целыми px, а половину интерлиньяжа — вниз до целого
+    const f = Math.round(o.f * 10) / 10; MC.font = `900 italic ${f}px ${MFAM}`;
+    const fm = MC.measureText('0'), A = fm.fontBoundingBoxAscent || Math.round(.968 * f), D = fm.fontBoundingBoxDescent || Math.round(.251 * f);
+    mBox(r.pt, o.cx - MINI_W / 2, o.by - A - Math.floor((f - A - D) / 2), MINI_W, f); setS(r.pt, 'fontSize', f + 'px');
+  }
+  const bottom = H ? H.box.y + H.box.h : MINI_TOP + MINI_HMAX, ly = Math.round(bottom + 5);
+  setS(r.ln, 'top', ly + 'px'); setS(el, 'height', (ly + MLN + 5) + 'px');
+}
+function miniLnFit(r) { // одна строка: длинная — мельче, но в ширину виджета
+  const w = textW(r.ln.textContent.replace(/\d/g, '0'), MLN_FONT);
+  setS(r.ln, 'fontSize', w > MLN_W ? px1(MLN * MLN_W / w) : '');
+}
+function miniMark(c, n) { // новая отметка: полоса загорается, короткие искры — и всё
+  const H = c.hero; if (!H || n <= 0) return;
+  H.setMarks(n - 1, false); H.setMarks(n, true);
+  if (H.stripes) miniSparks(c, H.pt(n));
+}
+function miniSparks(c, p) { // короткие искры от полосы, без кольца
+  const host = document.createElement('div');
+  host.className = 'burst'; host.style.left = p.x.toFixed(1) + 'px'; host.style.top = p.y.toFixed(1) + 'px';
+  c.r.fx.appendChild(host);
+  const R = rng(77 + Math.round(p.x));
+  let left = 12;
+  const done = () => { if (--left <= 0) host.remove(); };
+  for (let j = 0; j < 12; j++) {
+    const a = j / 12 * Math.PI * 2 + R() * .35, d = 14 + R() * 20, s = .6 + R() * .6, it = document.createElement('i');
+    if (j % 3 === 0) it.className = 'g';
+    host.appendChild(it);
+    tween(560 + R() * 200, (e, k) => { it.style.opacity = (k < .1 ? k * 10 : 1 - EASE.in2(k)).toFixed(3); it.style.transform = `rotate(${(a * 180 / Math.PI).toFixed(1)}deg) translate3d(${(d * e).toFixed(2)}px,0,0) scale(${(s * (1 - .5 * k)).toFixed(3)},1)`; }, { ease: EASE.out3, done });
+  }
+}
+function miniApply(c, vm, mode) {
+  const r = c.r, fx = mode === 'fx', conf = mode === 'confirm', prev = c.vm || {}, mv = miniModel(vm);
+  c.mv = mv;
+  tog(c.el, 'off', mv.off); tog(c.el, 'dim', mv.dim); tog(c.el, 'dead', mv.dead);
+  const palFlip = palTo(c, vm.res === 'minus' ? 0 : 1, (fx || conf) && prev.view === vm.view);
+  miniPlace(c, mv);
+  if (r.ln._k !== mv.ln) { r.ln._k = mv.ln; r.ln.innerHTML = mv.ln; r.lc = $('.lc', r.ln); r.ld = $('.ld', r.ln); }
+  tog(r.ln, 'gold', mv.gold);
+  if (mv.off) { miniLnFit(r); return; }
+  const H = c.hero, P = mv.pct, C = vm.view === 'bt' && vm.C != null ? vm.C : null, C0 = c.C == null ? C : c.C;
+  const tick = fx && vm.view === 'bt' && !vm.ended && C != null && C > C0;  // урон пришёл — числа бегут
+  c.C = C;
+  const num = (el, o, ms) => {
+    if (!el || !o) return;
+    if (tick || ((fx || conf) && el._shown != null && o.fmt(el._shown) !== o.fmt(o.v))) countTo(el, o.v, ms, o.fmt);
+    else if (!busy(el) || el._target !== o.v) setNum(el, o.v, o.fmt);
+  };
+  if (P) { hide(r.u, !!P.int); num(r.pv, P, 700); }
+  num(r.lc, mv.lc, 620); num(r.ld, mv.ld, 700);
+  miniLnFit(r);
+  if (H) {
+    H.dim(mv.dim || mv.dead ? .3 : 1, fx);
+    if (vm.view === 'hg') {
+      const a = M.after;
+      if (conf && a && a.up && vm.marks > 0) miniMark(c, vm.marks); else H.setMarks(vm.low ? 0 : vm.marks || 0, false);
+    } else {
+      const R = vm.ring; let party = false;
+      if (vm.cross === 'secure' && !c.celebrated) { c.celebrated = true; if (fx && !vm.ended && R && vm.goal.type === 'mark') { miniMark(c, R.marks); party = true; } }
+      if (R && !party) H.setMarks(R.marks, fx);
+    }
+  }
+  if (palFlip) palFx(c, vm.res !== 'minus');           // в мини нет вспышки карточки и плашки: только один проход света (в плюс)
+}
+function miniEnter(c, vm) { // короткое проявление и небольшой сдвиг вбок — танк и % вместе; без поворотов и масштаба
+  const r = c.r, H = c.hero, mv = c.mv || {};
+  if (mv.off) { fadeIn(r.ln, 420, 0); return; }
+  slideIn(r.mt, 560, 16, 0, 1.6);
+  fadeIn(r.ln, 420, 140);
+  if (vm.view !== 'hg') return;
+  const a = M.after && tagKey(M.after.tag) === vm.tk ? M.after : null;
+  const fx = a && a.fx && a.state === 'confirmed', up = fx && a.up && vm.marks > 0;
+  if (fx) a.fx = false;                                // праздник итога, что пришёл раньше ангара, — один раз (и без танка: потом не повторится)
+  if (up && H) { H.setMarks(vm.marks - 1, false); vlater(900, () => { if (CARD === c) miniMark(c, vm.marks); }); }
 }
 function hint(on, txt) { const h = $('#mkHint'); if (!h) return; if (on) setT(h, txt || 'Нет связи с игрой · Нужен мод WotStat «Виджеты»'); hide(h, !on); }
 
