@@ -207,6 +207,13 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 .mw.dead .mln,.mw.dead .mln em,.mw.dim .mln,.mw.dim .mln em{color:#a9a5ae}
 .mw.off .mln{font:800 17px/22px var(--fu);color:#edbf60}
 .mw.off .mln i{display:inline-block;width:8px;height:8px;margin:0 8px 3px 0;border-radius:50%;background:#edbf60;opacity:.6;vertical-align:middle}
+.mw .mst{position:absolute;left:7px;right:7px;z-index:4;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.mw .mst>div{padding:6px 4px 7px;border-radius:6px;background:rgba(13,14,18,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);text-align:center;white-space:nowrap;overflow:hidden}
+.mw .mst small{display:block;font:800 9.5px/1 var(--fu);letter-spacing:.5px;color:#aeabb5;text-transform:uppercase}
+.mw .mst b{display:block;margin-top:5px;font:800 17px/1 var(--fu);color:#f5f1e5;font-variant-numeric:tabular-nums}
+.mw .mst .hot{background:rgba(13,14,18,.78) linear-gradient(var(--faint),var(--faint));box-shadow:inset 0 0 0 1px var(--accent)}
+.mw .mst .hot small,.mw .mst .acc b{color:var(--accent)}
+.mw.dim .mst{opacity:.5}
 .mw .fx{position:absolute;inset:0;z-index:9;pointer-events:none}
 .mw .burst{position:absolute;width:0;height:0}
 .mw .burst i{position:absolute;left:-3.5px;top:-1px;width:7px;height:2px;border-radius:1px;opacity:0;background:#ffd16a;box-shadow:0 0 6px #f5a524}
@@ -1968,11 +1975,11 @@ function cmpEnter(c) {
   if (c.hero) slideIn(c.hero.el, 700, 36, 0, 2);
   [r.veh, r.msg].forEach((el, i) => el && slideIn(el, 480, 18, 80 + i * 70));
 }
-// ===== 8b. Мини-вид (?mini=1): сам силуэт бортом; внутри корпуса — только %, под танком — одна строка =====
+// ===== 8b. Мини-вид (?mini=1): сам силуэт бортом; внутри корпуса — только %, под танком — одна строка; в ангаре ещё ряд плиток =====
 // Данные — те же hgVM/btVM; силуэт, контур, полосы, свет — тот же герой. Только готовые силуэты бортом: рендер WG 3/4 (наклонный) — никогда.
 const MINI_W = 380, MINI_TOP = 8, MINI_HMAX = 100, MINI_ANT = 22, MPAD = 3.5, MFMAX = 46, MFMIN = 12, MFOK = 28;
 const MFAM = 'Montserrat,Inter,system-ui,sans-serif';  // как --fd: иначе недостающий знак холст и DOM возьмут из разных шрифтов
-const MLN = 21, MLN_FONT = `800 ${MLN}px Inter,system-ui,sans-serif`, MLN_W = 366;
+const MST_H = 45, MLN = 21, MLN_FONT = `800 ${MLN}px Inter,system-ui,sans-serif`, MLN_W = 366;
 // где начинается «тело» танка: выше — тонкое (антенна, прицел, перископ). Высоту по нему не считаем — оно уходит в поле сверху (≤ 22 px)
 function bodyTop(tr) {
   if (tr._bt != null) return tr._bt;
@@ -2149,7 +2156,7 @@ const busy = el => { for (const t of TW) if (t.key === el) return true; return f
 const fl1 = v => Math.floor(v * 10 + 1e-6) / 10;     // 1 знак — вниз: у порога не покажет «85,0», пока его нет
 // что показать: % в корпусе и одна строка (lc — урон, ld — ± в строке; оба считаются твином)
 function miniModel(vm) {
-  const o = { pct: null, ln: '', lc: null, ld: null, gold: false, dim: false, dead: false, off: false };
+  const o = { pct: null, ln: '', lc: null, ld: null, gold: false, dim: false, dead: false, off: false, st: [] };
   if (vm.view === 'off') { o.off = true; o.ln = '<i></i>нет связи с игрой'; return o; }
   if (vm.view === 'hg') {
     if (vm.low) { o.dim = true; o.ln = 'вне зачёта'; return o; }
@@ -2159,8 +2166,11 @@ function miniModel(vm) {
     const a = M.after && tagKey(M.after.tag) === vm.tk && wall() - M.after.at < AFTER_MS ? M.after : null;
     if (M.queue) o.ln = 'в очереди';
     else if (a && a.state === 'confirmed' && a.up) { o.ln = `★ ${MO.ord(a.mk)} отметка получена`; o.gold = true; }
-    else if (a) { o.ln = (a.state === 'confirmed' ? 'за бой' : 'за бой примерно') + ' <em class="ld"></em>'; o.ld = { v: a.dP, fmt: v => fD(v) + '%' }; }
+    else if (a) { o.ln = (a.state === 'confirmed' ? 'за бой' : 'за бой ≈') + ' <em class="ld"></em>' + (n < 3 ? ` · до ${MO.ordG(n + 1)} ещё <em>${fP(Math.max(0, MO.T[n] - P))}%</em>` : ''); o.ld = { v: a.dP, fmt: v => fD(v) + '%' }; }
     else o.ln = n >= 3 ? 'все 3 отметки' : `до ${MO.ordG(n + 1)} — ещё <em>${fP(Math.max(0, MO.T[n] - P))}%</em>`;
+    // ряд плиток: ± за сессию (если боёв в сессии не было после боя), средний и «сколько нужно» — как в основной
+    if (!a && !M.queue && vm.delta && vm.delta.n === 'за сессию') o.st.push({ l: 'за сессию', v: fD(vm.delta.v) + '%' });
+    for (const t of vm.tiles || []) if (o.st.length < 4) o.st.push({ l: t.label, v: fI(t.v), hot: !!t.hot });
     return o;
   }
   o.dead = vm.dead && !vm.ended;
@@ -2178,15 +2188,15 @@ function miniModel(vm) {
   return o;
 }
 function miniBuild() {
-  const el = html('<div class="mw"><div class="mt"><div class="hero"></div><div class="mpt" hidden><b class="pv"></b><span class="u">%</span></div></div><div class="mln"></div><div class="fx"></div></div>');
+  const el = html('<div class="mw"><div class="mt"><div class="hero"></div><div class="mpt" hidden><b class="pv"></b><span class="u">%</span></div></div><div class="mln"></div><div class="mst"></div><div class="fx"></div></div>');
   const q = s => $(s, el);
-  return { kind: 'mini', el, hero: null, C: null, r: { mt: q('.mt'), hero: q('.hero'), pt: q('.mpt'), pv: q('.pv'), u: q('.u'), ln: q('.mln'), lc: null, ld: null, fx: q('.fx') } };
+  return { kind: 'mini', el, hero: null, C: null, r: { mt: q('.mt'), hero: q('.hero'), pt: q('.mpt'), pv: q('.pv'), u: q('.u'), ln: q('.mln'), st: q('.mst'), lc: null, ld: null, fx: q('.fx') } };
 }
 // раскладка: % — в наибольшем месте внутри корпуса (проверено по силуэту), строка — под гусеницами.
 // Танк ещё грузится — его место держим, % не показываем: не прыгает сверху в корпус
 function miniPlace(c, mv) {
   const r = c.r, el = c.el, H = c.hero && c.hero.box ? c.hero : null;
-  if (mv.off) { hide(r.pt, true); setS(r.ln, 'top', '2px'); setS(el, 'height', '26px'); return; }
+  if (mv.off) { hide(r.pt, true); hide(r.st, true); setS(r.ln, 'top', '2px'); setS(el, 'height', '26px'); return; }
   const P = mv.pct;
   hide(r.pt, !P || !H);
   if (P && H) {
@@ -2216,7 +2226,10 @@ function miniPlace(c, mv) {
     mBox(r.pt, o.cx - MINI_W / 2, o.by - A - Math.floor((f - A - D) / 2), MINI_W, f); setS(r.pt, 'fontSize', f + 'px');
   }
   const bottom = H ? H.box.y + H.box.h : MINI_TOP + MINI_HMAX, ly = Math.round(bottom + 5);
-  setS(r.ln, 'top', ly + 'px'); setS(el, 'height', (ly + MLN + 5) + 'px');
+  setS(r.ln, 'top', ly + 'px');
+  const st = mv.st && mv.st.length, sy = ly + MLN + 9;   // плитки — под строкой (в ангаре; в бою их нет)
+  hide(r.st, !st); if (st) setS(r.st, 'top', sy + 'px');
+  setS(el, 'height', (st ? sy + MST_H + 4 : ly + MLN + 5) + 'px');
 }
 function miniLnFit(r) { // одна строка: длинная — мельче, но в ширину виджета
   const w = textW(r.ln.textContent.replace(/\d/g, '0'), MLN_FONT);
@@ -2249,6 +2262,8 @@ function miniApply(c, vm, mode) {
   miniPlace(c, mv);
   if (r.ln._k !== mv.ln) { r.ln._k = mv.ln; r.ln.innerHTML = mv.ln; r.lc = $('.lc', r.ln); r.ld = $('.ld', r.ln); }
   tog(r.ln, 'gold', mv.gold);
+  const sk = mv.st.map(t => t.l + ':' + t.v + (t.hot ? '*' : '') + (t.acc ? '+' : '')).join('|');
+  if (r.st._k !== sk) { r.st._k = sk; r.st.innerHTML = mv.st.map(t => `<div class="${t.hot ? 'hot' : t.acc ? 'acc' : ''}"><small>${esc(t.l)}</small><b>${esc(t.v)}</b></div>`).join(''); }
   if (mv.off) { miniLnFit(r); return; }
   const H = c.hero, P = mv.pct, C = vm.view === 'bt' && vm.C != null ? vm.C : null, C0 = c.C == null ? C : c.C;
   const tick = fx && vm.view === 'bt' && !vm.ended && C != null && C > C0;  // урон пришёл — числа бегут
@@ -2279,6 +2294,7 @@ function miniEnter(c, vm) { // короткое проявление и небо
   if (mv.off) { fadeIn(r.ln, 420, 0); return; }
   slideIn(r.mt, 560, 16, 0, 1.6);
   fadeIn(r.ln, 420, 140);
+  if (mv.st && mv.st.length) fadeIn(r.st, 420, 240);
   if (vm.view !== 'hg') return;
   const a = M.after && tagKey(M.after.tag) === vm.tk ? M.after : null;
   const fx = a && a.fx && a.state === 'confirmed', up = fx && a.up && vm.marks > 0;
