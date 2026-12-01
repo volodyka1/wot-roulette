@@ -232,10 +232,29 @@ function tween(dur, fn, o = {}) {
   if (o.key) for (const t of TW) if (t.key === o.key) TW.delete(t);
   if (TW.size >= 40) finishTw(TW.values().next().value);
   const now = CLK.now(), tw = { t0: now + (o.delay || 0), born: now, dur, fn, ease: o.ease || EASE.out3, key: o.key || null, done: o.done || null };
+  if (HOLD) { tw.held = o.delay || 0; tw.t0 = Infinity; HOLD.push(tw); } // вход ждёт первого кадра (ниже)
   TW.add(tw);
   if (o.back) fn(tw.ease(0), 0);
-  if (CLK.live) { kick(); later((o.delay || 0) + dur + 80, () => { if (CLK.live && TW.size) step(CLK.now()); }); } // rAF стоит — итог всё равно встанет
+  if (CLK.live && !HOLD) { kick(); later((o.delay || 0) + dur + 80, () => { if (CLK.live && TW.size) step(CLK.now()); }); } // rAF стоит — итог всё равно встанет
   return tw;
+}
+// Вход новой карточки: холсты печём и первый кадр рисуем ДО часов эффектов — иначе тяжёлый первый кадр съедает начало въезда (рывок).
+// Твины входа стоят в начальном виде, пока карточка не нарисована (два кадра), потом идут с нуля. Пример (seek) — без ожидания.
+let HOLD = null;
+function holdStart() { if (HOLD) holdEnd(HOLD); HOLD = CLK.live ? [] : null; return HOLD; } // забытое окно (исключение) — отпустить, не копить
+function holdEnd(list) {
+  HOLD = null;
+  if (!list || !list.length) return;
+  let go = false, h = null;
+  const run = () => {
+    if (go) return; go = true; cancel(h);
+    const now = CLK.now(); let end = 0;
+    for (const tw of list) if (TW.has(tw) && tw.held != null) { tw.t0 = now + tw.held; tw.born = now; end = Math.max(end, tw.held + tw.dur); tw.held = null; }
+    step(now); kick();
+    later(end + 80, () => { if (CLK.live && TW.size) step(CLK.now()); });
+  };
+  h = later(300, run);                                // rAF стоит — всё равно поедем
+  requestAnimationFrame(() => requestAnimationFrame(run));
 }
 function finishTw(tw) { if (!tw) return; TW.delete(tw); try { tw.fn(tw.ease(1), 1); } catch (e) {} if (tw.done) try { tw.done(); } catch (e) {} }
 function step(now) {
@@ -623,6 +642,7 @@ function hangarEval(reason) {
   }
   if (tagKey(tag) !== tagKey(M.hgTag)) {
     if (!M.hgTag || reason === 'init') { commitTag(tag); return; }
+    heroLoad(tag, true);                              // готовые картинки — уже сейчас, пока ждём дребезг (без трассировки: она — после выбора)
     cancel(TH.flap);                                  // дребезг тега — 250 мс
     TH.flap = later(250, () => { TH.flap = null; if (M.hv && tagKey(M.hv.tag) === tagKey(tag) && tagKey(tag) !== tagKey(M.hgTag)) commitTag(M.hv.tag); });
     return;
@@ -966,13 +986,16 @@ function imgP(src, cors) {
     i.src = src;
   });
 }
-function heroLoad(tag) {
+// pre — заранее, пока тег не устоялся: только готовые картинки; трассировка и рендер WG — лишь для выбранного танка
+function heroLoad(tag, pre) {
   const tk = tagKey(tag);
   let h = HERO.get(tk);
   if (h) return h.p;
+  const id = sideId(tag);
+  if (pre && !id) return null;
   if (!DEMO) for (const k of Array.from(HERO.keys())) if (k !== tagKey(M.hgTag) && k !== tagKey(bt && bt.tag)) HERO.delete(k);
   h = { p: null, tr: null, err: false }; HERO.set(tk, h);
-  const id = sideId(tag), t0 = performance.now(), realm = M.lesta ? 'ru' : 'eu';
+  const t0 = performance.now(), realm = M.lesta ? 'ru' : 'eu';
   const viaAsset = () => Promise.all(['side-' + id, 'marks-' + id + '-1', 'marks-' + id + '-2', 'marks-' + id + '-3'].map(n => imgP('img/marks-v2/' + n + '.png?v=2')))
     .then(([side, m1, m2, m3]) => ({ asset: true, id, img: side, W: side.naturalWidth, H: side.naturalHeight, ox: 0, oy: 0, mk: [null, m1, m2, m3] }));
   const viaPlain = () => imgP(window.MK && MK.imgUrl ? MK.imgUrl(tag, realm) : MO.url.render(tag, M.region)) // без CORS — только рисуем, не читаем
@@ -982,11 +1005,17 @@ function heroLoad(tag) {
     if (!(window.MK && MK.trace)) return viaPlain();
     return MK.trace(tag, { realm }).then(r => Object.assign({ img: r.img }, r.sil), e => (e && e.code === 'img' ? Promise.reject(e) : viaPlain()));
   };
-  h.p = (id ? viaAsset().catch(viaTrace) : viaTrace()).then(tr => {
+  const wanted = () => DEMO || tk === tagKey(M.hgTag) || tk === tagKey(bt && bt.tag);
+  const fallback = e => { // готовых нет: дальше — только если танк уже выбран; иначе запись снимаем, без «не вышло»
+    if (!pre || wanted()) return viaTrace();
+    if (HERO.get(tk) === h) HERO.delete(tk);
+    return Promise.reject(Object.assign(new Error('[marks-v2] prefetch only'), { code: 'pre' }));
+  };
+  h.p = (id ? viaAsset().catch(fallback) : viaTrace()).then(tr => {
     h.tr = tr;
-    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}`);
+    dbg(`hero tag=${tag} ms=${Math.round(performance.now() - t0)} kind=${tr.asset ? 'side' : tr.plain ? 'plain' : 'trace'} barrel=${tr.b ? (tr.b.ok ? tr.b.m : 'none') : 'side'}${pre ? ' pre' : ''}`);
     return tr;
-  }, e => { h.err = true; HERO_NO.set(tk, Date.now()); dbg(`hero fail tag=${tag} ${e && e.code || ''}`); throw e; });
+  }, e => { if (e && e.code === 'pre') throw e; h.err = true; HERO_NO.set(tk, Date.now()); dbg(`hero fail tag=${tag} ${e && e.code || ''}`); throw e; });
   h.p.catch(() => {});
   return h.p;
 }
@@ -1037,14 +1066,25 @@ function cleanSil(tr) {
   } catch (e) {}
   return tr._cl;
 }
-// холсты печём раз: тот же танк, вид, масштаб — тот же холст (в DOM уже — копия)
+// холсты печём раз: тот же танк, вид, масштаб — тот же холст (в DOM уже — копия); ~4 последних танка — возврат к ним без печи
 const BK = new Map();
+// холст рисуется лениво (при первом показе); прогнать растр сейчас — через снимок в крошечный холст
+const RAST = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.getContext('2d', { willReadFrequently: true }); } catch (e) { return null; } })();
+function rast(cv) { if (RAST && cv && cv.width && cv.height) try { RAST.drawImage(cv, 0, 0, 1, 1); RAST.getImageData(0, 0, 1, 1); RAST.clearRect(0, 0, 1, 1); } catch (e) {} return cv; }
 function cvCopy(cv) { const n = document.createElement('canvas'); n.width = cv.width; n.height = cv.height; n.style.cssText = cv.style.cssText; n.getContext('2d').drawImage(cv, 0, 0); return n; }
+// предел — по памяти, не по числу: ~24 МБ пикселей (при масштабе 3 холсты вдвое тяжелее — их меньше)
+const BK_BYTES = 24 * 1024 * 1024, bkSize = cv => cv.width * cv.height * 4;
+let bkBytes = 0;
 function bkGet(key, make) {
   let cv = BK.get(key);
-  if (cv) { BK.delete(key); BK.set(key, cv); return cv.isConnected ? cvCopy(cv) : cv; }
-  cv = make(); BK.set(key, cv);
-  while (BK.size > 8) BK.delete(BK.keys().next().value);
+  if (cv) {
+    BK.delete(key); BK.set(key, cv);
+    const r = cv.isConnected ? cvCopy(cv) : cv;
+    r.style.opacity = r.style.transform = r.style.clipPath = ''; // прошлый показ мог оставить середину эффекта (вспышка оборвана пересборкой)
+    return r;
+  }
+  cv = make(); BK.set(key, cv); bkBytes += bkSize(cv);
+  while (BK.size > 1 && (bkBytes > BK_BYTES || BK.size > 24)) { const k = BK.keys().next().value; bkBytes -= bkSize(BK.get(k)); BK.delete(k); }
   return cv;
 }
 function mkCanvas(G) {
@@ -1082,8 +1122,22 @@ function marksLayer(G, n, prev) { // полосы 1..n; prev — вычесть 
   }
   return m;
 }
+// где полосы (пиксели холста слоя); null — пусто. Грубо, через уменьшенную копию: запас у свечения всё равно больше
+function markBox(m) {
+  try {
+    const q = 4, w = Math.max(1, Math.ceil(m.width / q)), h = Math.max(1, Math.ceil(m.height / q)), t = document.createElement('canvas'); t.width = w; t.height = h;
+    const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(m, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3]) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    t.width = t.height = 0;
+    return x1 < 0 ? null : [x0 * q, y0 * q, (x1 + 1) * q, (y1 + 1) * q];
+  } catch (e) { return [0, 0, m.width, m.height]; }
+}
+// свечение полос: тот же полный холст (то же место и та же сетка пикселей), но размытие и фильтр — только в рамке вокруг полос
 function glowMarks(G, m, hot) {
-  const cv = mkCanvas(G), x = cv.getContext('2d');
+  const cv = mkCanvas(G), x = cv.getContext('2d'), W0 = cv.width, H0 = cv.height, pad = Math.ceil(22 * G.s);
+  const b = markBox(m);
+  if (b) { x.beginPath(); x.rect(Math.max(0, b[0] - pad), Math.max(0, b[1] - pad), Math.min(W0, b[2] + pad) - Math.max(0, b[0] - pad), Math.min(H0, b[3] + pad) - Math.max(0, b[1] - pad)); x.clip(); }
   try { x.filter = hot ? 'brightness(1.7) saturate(1.1)' : 'brightness(1.15) saturate(1.2)'; } catch (e) {}
   x.shadowColor = hot ? 'rgba(255,214,107,.95)' : 'rgba(239,179,42,.55)'; x.shadowBlur = (hot ? 12 : 6) * G.s; x.drawImage(m, 0, 0);
   x.shadowColor = hot ? 'rgba(255,246,214,.9)' : 'rgba(255,229,168,.65)'; x.shadowBlur = (hot ? 4 : 2) * G.s; x.drawImage(m, 0, 0);
@@ -1111,16 +1165,36 @@ function heroBuild(tr, vm) {
   const el = document.createElement('div'); el.className = 'hz';
   const inn = document.createElement('div'); inn.className = 'hin'; el.appendChild(inn);
   const body = bkGet(key + 'b', () => bakeBody(G));
-  const olR = bkGet(key + 'r', () => bakeOutline(G, '#f16b65', 'rgba(237,81,75,.6)', body));
-  const olG = bkGet(key + 'g', () => bakeOutline(G, '#edbf60', 'rgba(237,180,77,.6)', body));
-  inn.append(olR, olG, body);
+  inn.append(body);
+  // контур печём только нужного цвета; второй — в покое (idleBake) или, если не успели, в момент смены цвета
+  const OL = { r: ['#f16b65', 'rgba(237,81,75,.6)'], g: ['#edbf60', 'rgba(237,180,77,.6)'] }, olBake = w => () => bakeOutline(G, OL[w][0], OL[w][1], body);
+  let olR = null, olG = null;
+  const ol = w => {
+    if (w === 'r') { if (!olR) { olR = bkGet(key + 'r', olBake('r')); inn.insertBefore(olR, olG || body); } return olR; }
+    if (!olG) { olG = bkGet(key + 'g', olBake('g')); inn.insertBefore(olG, body); } return olG;
+  };
   const mw = document.createElement('div'); mw.className = 'hz'; inn.appendChild(mw);  // полосы: тусклость (смерть)
   const ml = document.createElement('div'); ml.className = 'hz'; mw.appendChild(ml);   // полосы: проявление на входе
   let mc = null, hot = null, hotN = -1, sweep = null;
   const pts = {};
+  const hotCv = n => bkGet(key + 'h' + n, () => glowMarks(G, marksLayer(G, n, 0), true));
   const api = {
     el, inn, bh: bh + HERO_TOP, s: G.s, mk: -1, stripes: G.src.stripes, asset, t: 1, dv: 1,
-    setPal(t) { api.t = t; setS(olR, 'opacity', ((1 - t) * api.dv).toFixed(3)); setS(olG, 'opacity', (t * api.dv).toFixed(3)); },
+    setPal(t) {
+      api.t = t; const a = (1 - t) * api.dv, b = t * api.dv;
+      if (a > 0 || olR) setS(ol('r'), 'opacity', a.toFixed(3));
+      if (b > 0 || olG) setS(ol('g'), 'opacity', b.toFixed(3));
+    },
+    prebake() { // по одному холсту за раз, в BK (без DOM), сразу растром; true — испёк, есть ещё
+      const one = (k, make) => { if (BK.has(k)) return false; rast(bkGet(k, make)); return true; };
+      return (!olR && one(key + 'r', olBake('r'))) || (!olG && one(key + 'g', olBake('g')))
+        || (!sweep && one(key + 'w', () => bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body)))
+        || (api.mk > 0 && G.src.stripes && hotN !== api.mk && one(key + 'h' + api.mk, () => glowMarks(G, marksLayer(G, api.mk, 0), true)));
+    },
+    hotPrep() { // «жар» полос — заранее: вспышка не должна печь холст посреди эффекта
+      if (!mc || api.mk <= 0) return;
+      if (!hot || hotN !== api.mk) { if (hot) hot.remove(); hot = rast(hotCv(api.mk)); hot.className = 'hot'; hot.style.opacity = hot.style.transform = ''; hotN = api.mk; mw.appendChild(hot); } // прозрачность — из CSS (0), пока не вспыхнет
+    },
     setMarks(n, fx) { // n полос; fx и +1 — новая загорается
       n = clamp(n | 0, 0, 3);
       if (n === api.mk) return;
@@ -1132,10 +1206,10 @@ function heroBuild(tr, vm) {
       if (hot) { hot.remove(); hot = null; hotN = -1; }
       if (up) api.lightNew(n);
     },
-    marksIn(delay) { if (mc) { ml.style.opacity = '0'; tween(520, e => { ml.style.opacity = e >= 1 ? '' : e.toFixed(3); }, { ease: EASE.out2, delay, done: () => api.heat(.8) }); } },
+    marksIn(delay) { if (mc) { api.hotPrep(); ml.style.opacity = '0'; tween(520, e => { ml.style.opacity = e >= 1 ? '' : e.toFixed(3); }, { ease: EASE.out2, delay, done: () => api.heat(.8) }); } },
     heat(peak) { // полосы коротко вспыхивают
       if (!mc || api.mk <= 0) return;
-      if (!hot || hotN !== api.mk) { if (hot) hot.remove(); hot = bkGet(key + 'h' + api.mk, () => glowMarks(G, marksLayer(G, api.mk, 0), true)); hot.className = 'hot'; hotN = api.mk; mw.appendChild(hot); }
+      api.hotPrep();
       flash(hot, peak, 760, .14);
     },
     pt(n) { // середина n-й полосы (координаты карточки)
@@ -1180,10 +1254,21 @@ function heroMount(c, vm, late) {
   const H = heroBuild(tr, vm);
   setS(c.r.hero, 'height', H.bh.toFixed(1) + 'px');
   c.r.hero.appendChild(H.el); c.hero = H;
-  H.setPal(c.pal == null ? 1 : c.pal);
+  H.setPal(c.pal != null ? c.pal : vm.res === 'minus' ? 0 : 1); // сразу нужный цвет: второй контур — потом, в покое
   H.setMarks(heroMarks(vm), false);
   if (vm.low || (vm.view === 'bt' && vm.dead && !vm.ended) || vm.kind === 'offmode' || vm.kind === 'replay') H.dim(.3, false);
-  if (late) slideIn(H.el, 500, 36, 0, 2);
+  if (late) { const hl = holdStart(); try { slideIn(H.el, 500, 36, 0, 2); } finally { holdEnd(hl); } idleBake(c); }
+}
+// в покое (после входа, без эффектов) допечь то, что понадобится позже: второй цвет контура, свет по силуэту, «жар» полос
+function idleBake(c, n = 0) {
+  if (TH.ib) cancel(TH.ib);
+  if (!CLK.live) return;                              // кадр примера (seek) — без лишних таймеров: печём по месту
+  TH.ib = later(n ? 400 : 1500, () => {
+    TH.ib = null;
+    if (CARD !== c || !c.hero) return;
+    if (TW.size) { idleBake(c, n + 1); return; }       // только в покое: твины конечны (≤ 1,1 с; висящие mkQuiet гасит за 5 с)
+    if (c.hero.prebake()) idleBake(c, 1);               // по холсту за заход — задачи короткие
+  });
 }
 const heroMarks = vm => (vm.view === 'hg' ? (vm.low ? 0 : vm.marks || 0) : vm.ring ? vm.ring.marks : vm.marks || 0);
 
@@ -1365,7 +1450,8 @@ function build(vm, enter) {
   if (c.tk) heroMount(c, vm, false); else tog(c.el, 'nohero', true);
   c.vm = null;
   apply(c, vm, 'set');
-  if (enter) (c.kind === 'hg' ? hgEnter : c.kind === 'bt' ? btEnter : cmpEnter)(c, vm);
+  if (enter) { const hl = holdStart(); try { (c.kind === 'hg' ? hgEnter : c.kind === 'bt' ? btEnter : cmpEnter)(c, vm); } finally { holdEnd(hl); } }
+  if (c.hero) idleBake(c);
   dbg('build ' + vm.key + (enter ? ' enter' : ''));
 }
 function apply(c, vm, mode) {
@@ -1538,8 +1624,12 @@ function chartSVG(pts, nextT, pendLast, big) {
   const span = hi - lo; lo -= span * .14; hi += span * .1;
   const X = i => pl + (n === 1 ? W - pl - pr : i * (W - pl - pr) / (n - 1)), Y = p => pt + (hi - p) / (hi - lo) * (lineB - pt);
   const last = pts[n - 1], hollow = pendLast || !last.solid;
-  let line = '', seg = '', area = '';
-  pts.forEach((p, i) => { const s = X(i).toFixed(1) + ' ' + Y(p.P1).toFixed(1); if (i < n - 1 || !hollow) line += (i ? 'L' : 'M') + s; area += (i ? 'L' : 'M') + s; });
+  let line = '', seg = '', area = '', len = 0, prev = null; // длина линии — счётом, без getTotalLength (он заставляет раскладку посреди сборки)
+  pts.forEach((p, i) => {
+    const xs = X(i).toFixed(1), ys = Y(p.P1).toFixed(1), s = xs + ' ' + ys;
+    if (i < n - 1 || !hollow) { line += (i ? 'L' : 'M') + s; if (prev) len += Math.hypot(+xs - prev[0], +ys - prev[1]); prev = [+xs, +ys]; }
+    area += (i ? 'L' : 'M') + s;
+  });
   if (hollow) seg = `M${X(n - 2).toFixed(1)} ${Y(pts[n - 2].P1).toFixed(1)}L${X(n - 1).toFixed(1)} ${Y(last.P1).toFixed(1)}`;
   area += `L${X(n - 1).toFixed(1)} ${lineB}L${X(0).toFixed(1)} ${lineB}Z`;
   const lx = X(n - 1), ly = Y(last.P1), tY = nextT != null && nextT <= hi && nextT >= lo ? Y(nextT) : null;
@@ -1567,7 +1657,7 @@ function chartSVG(pts, nextT, pendLast, big) {
     ${tY != null ? `<line class="tl" x1="${pl}" x2="${W - pr + 4}" y1="${tY.toFixed(1)}" y2="${tY.toFixed(1)}" style="stroke:var(--bright)" stroke-opacity=".55" stroke-dasharray="4 5"/>
     <text class="tl" x="${W}" y="${(tY + 4).toFixed(1)}" text-anchor="end" font-family="Inter" font-weight="800" font-size="11.5" style="fill:var(--bright)">${nextT}%</text>` : ''}
     <path class="ar" d="${area}" fill="url(#${id}a)"/>
-    <path class="ln" d="${line}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path class="ln" d="${line}" data-l="${len.toFixed(2)}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
     ${seg ? `<path class="ls" d="${seg}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/>` : ''}
     <circle class="lh" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="7.5" style="fill:var(--accent)" fill-opacity=".3"/>
     <circle class="lq" cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="9" style="fill:var(--accent)" opacity="0"/>
@@ -1590,7 +1680,8 @@ function chartConfirm(host) { // точка заливается, ореол —
 function chartIn(c, delay) { // линия рисуется, подписи и строки проявляются
   const ln = $('.chart .ln', c.el);
   if (ln) {
-    let L = 0; try { L = ln.getTotalLength(); } catch (e) {}
+    const dl = ln.getAttribute('data-l'); let L = dl != null ? +dl : 0;
+    if (dl == null) try { L = ln.getTotalLength(); } catch (e) {}
     if (L > 0) tween(950, e => { ln.style.strokeDasharray = e >= 1 ? '' : L.toFixed(1); ln.style.strokeDashoffset = e >= 1 ? '' : (L * (1 - e)).toFixed(1); }, { ease: EASE.inOut, back: true, delay });
     const fade = $$('.chart .ar, .chart .ls, .chart .lv, .chart .lh, .chart .lp, .chart .tl', c.el);
     tween(500, e => fade.forEach(f => { f.style.opacity = e >= 1 ? '' : e.toFixed(3); }), { ease: EASE.out2, back: true, delay: delay + 540 });
