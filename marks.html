@@ -177,7 +177,7 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 </head>
 <body>
 <main id="mk" aria-hidden="true"><div id="mkCard"></div><div id="mkHint" hidden></div></main>
-<script src="img/marks-v2/map.js?v=1"></script>
+<script src="img/marks-v2/map.js?v=2"></script>
 <script src="js/marks-v2-moe.js?v=1"></script>
 <script src="js/marks-v2-trace.js?v=1"></script>
 <script>
@@ -973,7 +973,7 @@ function heroLoad(tag) {
   if (!DEMO) for (const k of Array.from(HERO.keys())) if (k !== tagKey(M.hgTag) && k !== tagKey(bt && bt.tag)) HERO.delete(k);
   h = { p: null, tr: null, err: false }; HERO.set(tk, h);
   const id = sideId(tag), t0 = performance.now(), realm = M.lesta ? 'ru' : 'eu';
-  const viaAsset = () => Promise.all(['side-' + id, 'marks-' + id + '-1', 'marks-' + id + '-2', 'marks-' + id + '-3'].map(n => imgP('img/marks-v2/' + n + '.png?v=1')))
+  const viaAsset = () => Promise.all(['side-' + id, 'marks-' + id + '-1', 'marks-' + id + '-2', 'marks-' + id + '-3'].map(n => imgP('img/marks-v2/' + n + '.png?v=2')))
     .then(([side, m1, m2, m3]) => ({ asset: true, id, img: side, W: side.naturalWidth, H: side.naturalHeight, ox: 0, oy: 0, mk: [null, m1, m2, m3] }));
   const viaPlain = () => imgP(window.MK && MK.imgUrl ? MK.imgUrl(tag, realm) : MO.url.render(tag, M.region)) // без CORS — только рисуем, не читаем
     .then(img => ({ plain: true, img, W: img.naturalWidth, H: img.naturalHeight, ox: 0, oy: 0, b: { ok: false } }));
