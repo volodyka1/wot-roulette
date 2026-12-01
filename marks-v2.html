@@ -455,13 +455,14 @@ function mkConnect() {
 }
 function mkConnLost() {
   if (M.on) M.lostAt = Date.now();
-  M.on = false;
+  M.on = false; keySeed([]);
   if (bt && !bt.done) bt.partial = true;              // события могли пропустить
 }
 function mkMsg(m, raw) {
   if (!m || typeof m !== 'object' || !MO) return;
   if (m.type === 'init' && Array.isArray(m.states)) {
     S = new Map();
+    keySeed(m.states);                                // Tab/Alt могут быть зажаты уже сейчас (KEEP клавиши отбрасывает)
     for (const s of m.states) if (s && KEEP.has(s.path)) S.set(s.path, s.value);
     if (S.get('battle.arenaId') != null) S.set('battle.arenaId', MO.bigId(raw, S.get('battle.arenaId')));
     M.on = true; M.everInit = true; M.lostAt = 0; M.offline = false; hint(false);
@@ -476,7 +477,38 @@ function mkMsg(m, raw) {
   } else if (m.type === 'trigger' && typeof m.path === 'string') {
     if (m.path === 'battle.onPlayerFeedback') feedback(m.value);
     else if (m.path === 'battle.onBattleResult') result(m.value, raw);
+    else if (m.path === 'keyboard.onAnyKey' && m.value && typeof m.value === 'object') keyEv(m.value);
   }
+}
+// Tab в ангаре = кнопка «Подробнее» (клики в мод не доходят, клавиши — да: KeyboardProvider шлёт {key:'KEY_TAB', isKeyDown}).
+// Только по нажатию; зажатая клавиша (автоповтор) — один раз, до отпускания. В бою Tab — список команд, мимо; в мини — мимо.
+// Отпускание может потеряться (игра потеряла фокус) — «зажата» считаем, пока нажатия идут чаще KEY_GAP (автоповтор чаще раза в секунду).
+// Alt+Tab — не наш: при зажатом Alt Tab мимо; Alt, отпущенный вне игры, «держим» не дольше ALT_HOLD.
+// Смена танка (дребезг и ожидание досье, ≤ 1,75 с) — мимо: Tab меняет только карточку танка, который на экране.
+const KEY_GAP = 1200, ALT_HOLD = 4000;
+let TAB_DOWN = false, TAB_AT = 0;
+const ALT = { L: 0, R: 0 };                           // когда нажат левый/правый Alt; 0 — отпущен
+function keySeed(states) {
+  const on = p => Array.isArray(states) && states.some(s => s && s.path === p && s.value === true), now = Date.now();
+  TAB_DOWN = on('keyboard.KEY_TAB'); TAB_AT = TAB_DOWN ? now : 0;
+  ALT.L = on('keyboard.KEY_LALT') ? now : 0; ALT.R = on('keyboard.KEY_RALT') ? now : 0;
+}
+function keyEv(v) {
+  const down = v.isKeyDown === true;
+  if (v.key === 'KEY_TAB') tabKey(down);
+  else if (v.key === 'KEY_LALT') ALT.L = down ? Date.now() : 0;
+  else if (v.key === 'KEY_RALT') ALT.R = down ? Date.now() : 0;
+}
+function tabKey(down) {
+  if (!down) { TAB_DOWN = false; return; }
+  const now = Date.now(), held = TAB_DOWN && now - TAB_AT < KEY_GAP;
+  TAB_DOWN = true; TAB_AT = now;
+  if (held) return;
+  if ((ALT.L && now - ALT.L < ALT_HOLD) || (ALT.R && now - ALT.R < ALT_HOLD)) return;
+  const c = CARD, tk = tagKey(M.hgTag);
+  if (MINI || CHART_FULL || M.gstate !== 'hangar' || !M.hgShown || !M.hv || tagKey(M.hv.tag) !== tk) return;
+  if (!c || c.kind !== 'hg' || c.tk !== tk || !c.vm || c.vm.low || !c.r.more || c.r.more.hidden) return;
+  toggleChart();
 }
 
 // ===== 5. Автомат состояний =====
@@ -1685,7 +1717,7 @@ function toggleChart() { // «Подробнее» / «Свернуть» — е
 }
 function hgChart(c, vm, conf) {
   const r = c.r, k = vm.chartKey + (EXP ? '|x' : '');
-  setT(r.tg, EXP ? 'Свернуть ▴' : 'Подробнее ▾');
+  setT(r.tg, EXP ? 'Свернуть · Tab' : 'Подробнее · Tab');
   hide(r.more, CHART_FULL || !vm.rows.length);
   if (r.chw._k === k) return;
   r.chw._k = k;
@@ -2418,7 +2450,7 @@ if (DEMO || TEST) { // крючки для проверок и примера
   window.mkMsg = obj => mkMsg(obj, JSON.stringify(obj));
   window.mkRaw = raw => mkMsg(JSON.parse(raw), raw);
   window.MKT = { M, get bt() { return bt; }, get S() { return S; }, get card() { return CARD; }, get builds() { return BUILDS; }, ST, SS, CURVES, HERO, TW, setFetch: f => { FETCH = f; }, render, step, CLK, evaluate, loadRec,
-    textW, look: LOOK, get exp() { return EXP; }, toggleChart };
+    textW, look: LOOK, get exp() { return EXP; }, toggleChart, demo: { DT, st, dInit, dBattle, demoScenario, demoReset, demoSend } };
 }
 window.mkIdleProbe = ms => new Promise(res => {
   let n = 0; const mo = new MutationObserver(l => { n += l.length; });
