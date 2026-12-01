@@ -9,8 +9,8 @@
 <!--
   «Отметки на стволе» v2 в моде WotStat «Виджеты»: игрок и танк — из игры (только приём). Свёрстано в 380 px, растёт с шириной окна.
   Вид: силуэт танка строго бортом сверху (чёрный, контур и свечение цветом итога), цифры — в панели под ним. Красный — минус, золото — плюс или в ноль.
-  ?look=compact (по умолчанию) | glass | minimal; ?chart=full — график всегда раскрыт.
-  Shift+Tab в ангаре — следующий вид прямо в игре: основная → стекло → минимал → мини → основная. Выбор помнит каждое окно своё
+  ?look=compact (по умолчанию) | neon (та же основная, цвета: минус малиновый, плюс голубой); ?chart=full — график всегда раскрыт.
+  Shift+Tab в ангаре — следующий вид прямо в игре: основная → неон → мини → основная. Выбор помнит каждое окно своё
   (ключ — исходные look/mini/chart ссылки) и он важнее look из ссылки; Tab без Shift — «Подробнее», как и был.
   ?mini=1 — вторая, минимальная версия (с любыми другими параметрами): без карточки, сам силуэт бортом; внутри корпуса — только %,
   под танком — одна строка (в бою «урон · ±», в ангаре «до N-й — ещё …»). Ни плашек, ни полос, ни шкал.
@@ -132,6 +132,9 @@ body{pointer-events:none;user-select:none;font:14px/1.45 var(--fu);color:#f5f1e5
 .w .tbl th:first-child,.w .tbl td:first-child{text-align:left}
 .w .tbl td:first-child{max-width:30cqw;overflow:hidden;text-overflow:ellipsis;color:#a9a6b0}
 .w .tbl .p{color:#edbf60;font-weight:800}.w .tbl .m{color:#f16b65;font-weight:800}.w .tbl .na{color:#5f5d68}
+/* «Неон»: та же основная, другие цвета — минус малиновый, плюс голубой */
+.w.neon .goal .r,.w.neon .tbl .m{color:#ff528c}.w.neon .tbl .p{color:#56d6ff}
+.w.neon .status.stamp{background:linear-gradient(100deg,#1d8fd2,#86e6ff);color:#05182a;box-shadow:0 3px 14px rgba(60,190,250,.35)}
 /* плитки */
 .w .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6cqw;margin-top:3.5cqw}
 .w .stats.n2{grid-template-columns:repeat(2,minmax(0,1fr))}.w .stats:empty{display:none}
@@ -1265,7 +1268,7 @@ function centroid(G, m) { // середина полосы — туда искр
     return { x: G.x - G.P + (sx / sa + .5) * 4 / G.s, y: G.y - G.P + (sy / sa + .5) * 4 / G.s };
   } catch (e) { return null; }
 }
-const HERO_BASE = { compact: 129.2, glass: 152, minimal: 152 }, HERO_TOP = 12;
+const HERO_BASE = { compact: 129.2, neon: 129.2 }, HERO_TOP = 12;
 // герой: слои контура (красный, золото), чёрный силуэт, полосы, «жар» полос, вспышка новой, свет по силуэту
 function heroBuild(tr, vm, lk) { // lk — вид карточки (во время смены вида старая карточка ещё на экране)
   const asset = !!tr.asset, mini = lk === 'mini';
@@ -1287,7 +1290,7 @@ function heroBuild(tr, vm, lk) { // lk — вид карточки (во вре�
   const body = bkGet(key + 'b', () => bakeBody(G));
   inn.append(body);
   // контур печём только нужного цвета; второй — в покое (idleBake) или, если не успели, в момент смены цвета
-  const OL = { r: ['#f16b65', 'rgba(237,81,75,.6)'], g: ['#edbf60', 'rgba(237,180,77,.6)'] }, olBake = w => () => bakeOutline(G, OL[w][0], OL[w][1], body);
+  const neon = lk === 'neon', OL = neon ? { r: ['#ff528c', 'rgba(240,60,120,.6)'], g: ['#56d6ff', 'rgba(60,190,250,.6)'] } : { r: ['#f16b65', 'rgba(237,81,75,.6)'], g: ['#edbf60', 'rgba(237,180,77,.6)'] }, olBake = w => () => bakeOutline(G, OL[w][0], OL[w][1], body);
   let olR = null, olG = null;
   const ol = w => {
     if (w === 'r') { if (!olR) { olR = bkGet(key + 'r', olBake('r')); inn.insertBefore(olR, olG || body); } return olR; }
@@ -1308,7 +1311,7 @@ function heroBuild(tr, vm, lk) { // lk — вид карточки (во вре�
     prebake() { // по одному холсту за раз, в BK (без DOM), сразу растром; true — испёк, есть ещё
       const one = (k, make) => { if (BK.has(k)) return false; rast(bkGet(k, make)); return true; };
       return (!olR && one(key + 'r', olBake('r'))) || (!olG && one(key + 'g', olBake('g')))
-        || (!sweep && one(key + 'w', () => bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body)))
+        || (!sweep && one(key + 'w', () => (neon ? bakeOutline(G, '#e8f9ff', 'rgba(190,238,255,.95)', body) : bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body))))
         || (api.mk > 0 && G.src.stripes && hotN !== api.mk && one(key + 'h' + api.mk, () => glowMarks(G, marksLayer(G, api.mk, 0), true)));
     },
     hotPrep() { // «жар» полос — заранее: вспышка не должна печь холст посреди эффекта
@@ -1349,7 +1352,7 @@ function heroBuild(tr, vm, lk) { // lk — вид карточки (во вре�
       }, { ease: EASE.lin, done: () => nv.remove() });
     },
     sweep() { // один проход света по силуэту (вышли в плюс)
-      if (!sweep) { sweep = bkGet(key + 'w', () => bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body)); sweep.style.opacity = '0'; inn.insertBefore(sweep, mw); }
+      if (!sweep) { sweep = bkGet(key + 'w', () => (neon ? bakeOutline(G, '#e8f9ff', 'rgba(190,238,255,.95)', body) : bakeOutline(G, '#fff3cd', 'rgba(255,232,176,.95)', body))); sweep.style.opacity = '0'; inn.insertBefore(sweep, mw); }
       const sw = sweep;
       tween(950, (e, k) => {
         if (k >= 1) { sw.style.opacity = '0'; sw.style.clipPath = ''; return; }
@@ -1402,13 +1405,13 @@ const heroMarks = vm => (vm.view === 'hg' ? (vm.low ? 0 : vm.marks || 0) : vm.ri
 // ===== 8. Вид =====
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
 const CLS = { lightTank: 'ЛТ', mediumTank: 'СТ', heavyTank: 'ТТ', 'AT-SPG': 'ПТ', SPG: 'САУ' };
-const URL_LOOK = (v => (['glass', 'compact', 'minimal'].indexOf(v) >= 0 ? v : 'compact'))(String(Q.get('look') || '').toLowerCase());
+const URL_LOOK = (v => (['compact', 'neon'].indexOf(v) >= 0 ? v : 'compact'))(String(Q.get('look') || '').toLowerCase());
 let LOOK = URL_LOOK;                                 // вид основной версии сейчас (в мини не виден, но помнится)
 const CHART_FULL = String(Q.get('chart') || '').toLowerCase() === 'full';
 // Вид: Shift+Tab в ангаре — по кругу. Выбор — в localStorage, ключ — исходные look/mini/chart ссылки: два окна на одном сайте
 // (одно с ?mini=1, другое без) помнят каждое своё. Сохранённый выбор важнее look из ссылки; автообновление ссылку не меняет — выбор остаётся.
 // Пример — без выбора; проверки (?test=1) — как и всё хранилище в них (MEM), только в памяти страницы: после перезагрузки — снова вид из ссылки.
-const LOOKS = ['compact', 'glass', 'minimal', 'mini'], LOOK_NAME = { compact: 'ОСНОВНАЯ', glass: 'СТЕКЛО', minimal: 'МИНИМАЛ', mini: 'МИНИ' };
+const LOOKS = ['compact', 'neon', 'mini'], LOOK_NAME = { compact: 'ОСНОВНАЯ', neon: 'НЕОН', mini: 'МИНИ' };
 const LOOK_KEY = DEMO ? '' : 'mk2:look:' + [URL_LOOK, URL_MINI ? 1 : 0, String(Q.get('chart') || '').toLowerCase()].join('|');
 const lookNow = () => (MINI ? 'mini' : LOOK);
 function lookSet(v) { if (v === 'mini') MINI = true; else { MINI = false; LOOK = v; } }
@@ -1639,7 +1642,7 @@ function apply(c, vm, mode) {
   c.vm = vm;
 }
 function shell(cls, inner) {
-  return html(`<div class="w ${LOOK} ${cls}"><div class="sh"></div><div class="hero"></div><div class="body"><div class="ribbon"></div>${inner}<div class="flash"></div><div class="award"></div></div><div class="fx"></div></div>`);
+  return html(`<div class="w ${LOOK === 'neon' ? 'compact neon' : LOOK} ${cls}"><div class="sh"></div><div class="hero"></div><div class="body"><div class="ribbon"></div>${inner}<div class="flash"></div><div class="award"></div></div><div class="fx"></div></div>`);
 }
 function refs(el, extra) {
   const q = s => $(s, el), r = { hero: q('.hero'), body: q('.body'), rib: q('.ribbon'), st: q('.status'), flash: q('.flash'), award: q('.award'), fx: q('.fx'),
@@ -1650,11 +1653,15 @@ function refs(el, extra) {
 // ---- цвет итога: красный (минус) ↔ золото (плюс и «в ноль»); короткий JS-твин ≤ 0,65 с ----
 const PR = { accent: [241, 107, 101, 1], bright: [255, 184, 165, 1], aura: [237, 81, 75, .4], faint: [238, 98, 80, .094], flash: [241, 107, 101, .26] };
 const PG = { accent: [237, 191, 96, 1], bright: [255, 240, 189, 1], aura: [237, 180, 77, .4], faint: [237, 191, 96, .094], flash: [237, 191, 96, .26] };
+// «Неон»: минус — малиновый, плюс — голубой (полосы на стволе остаются золотыми)
+const PRN = { accent: [255, 82, 140, 1], bright: [255, 192, 216, 1], aura: [240, 60, 120, .4], faint: [255, 82, 140, .094], flash: [255, 82, 140, .26] };
+const PGN = { accent: [86, 214, 255, 1], bright: [208, 245, 255, 1], aura: [60, 190, 250, .4], faint: [86, 214, 255, .094], flash: [86, 214, 255, .26] };
 const mixc = (a, b, t) => `rgba(${Math.round(lerp(a[0], b[0], t))},${Math.round(lerp(a[1], b[1], t))},${Math.round(lerp(a[2], b[2], t))},${+lerp(a[3], b[3], t).toFixed(3)})`;
 function palSet(c, t) {
   c.pal = t;
   const st = c.el.style;
-  for (const k in PR) { const v = mixc(PR[k], PG[k], t); if (st.getPropertyValue('--' + k) !== v) st.setProperty('--' + k, v); }
+  const nn = c.look === 'neon', R = nn ? PRN : PR, Gd = nn ? PGN : PG;
+  for (const k in R) { const v = mixc(R[k], Gd[k], t); if (st.getPropertyValue('--' + k) !== v) st.setProperty('--' + k, v); }
   if (c.hero) c.hero.setPal(t);
   setA(c.el, 'data-res', t >= .5 ? 'plus' : 'minus');
 }
@@ -1689,7 +1696,7 @@ function statusApply(c, st, fx) {
 }
 function fitPct(c, txt, unit, ap, avail) { // большой % не должен залезть на дельту: шрифт меньше
   const el = c.r.pct; if (!el) return;
-  const lk = c.look in HERO_BASE ? c.look : LOOK, base = { compact: 76, glass: 64.6, minimal: 87.4 }[lk], ls = { compact: -3.8, glass: -4.18, minimal: -6.84 }[lk];
+  const lk = c.look in HERO_BASE ? c.look : LOOK, base = 76, ls = -3.8;
   const w = textW(txt, `900 italic ${base}px Montserrat`, ls) + (unit ? textW('%', `900 italic ${base * .42}px Montserrat`) + base * .06 : 0) + (ap ? textW('≈', `900 ${base * .45}px Montserrat`) + base * .08 : 0);
   const ww = w * 1.07 + 4;                             // курсив и ≈ шире, чем меряет measureText
   const px = ww > avail ? Math.max(base * .62, base * avail / ww) : 0;
