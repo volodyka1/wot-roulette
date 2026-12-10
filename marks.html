@@ -697,7 +697,9 @@ function endBattle() {
   if (TH.co) { cancel(TH.co); TH.co = null; btTrack(); btCalc(); } // последняя пачка
   b.done = true; b.endAt = wall();
   const L = b.L;
-  if (b.counted && b.base && b.tag) {
+  const had = b.counted && b.tag ? loadRec(b.tag).hist.find(x => x.a === b.arena && x.src === 'res') : null;
+  if (had) { b.rec = loadRec(b.tag); if (tagKey(M.hgTag) === tagKey(b.tag)) M.rec = b.rec; }
+  else if (b.counted && b.base && b.tag) {
     const rec = loadRec(b.tag), A1r = L ? L.A1r : b.base.A0 + MO.K * (b.C - b.base.A0), P1 = L && L.P1 != null ? MO.floor2(L.P1) : null;
     upsert(rec, { a: b.arena, t: b.endAt, map: b.mapName, C: b.C, A0: b.base.A0, A1: Math.round(A1r * 100) / 100, P0: b.base.P0, P1,
       exact: false, pint: null, mk: null, src: 'live', bAfter: b.base.b0 + 1, gap: 0, dl: b.delta });
@@ -782,9 +784,27 @@ function dossierRefresh() {
   if (!dc || !tag || tagKey(dc.vehicleTag) !== tagKey(tag) || (lvl > 0 && lvl < 5)) return; // ниже V — не храним
   const b = +dc.battlesCount, A = +dc.movingAvgDamage, P = +dc.damageRating;
   if (!isFinite(b) || !isFinite(A) || !isFinite(P)) return;
-  const rec = loadRec(tag), last = rec.last;
-  if (last && (b < last.b || (b === last.b && last.exact))) { M.rec = rec; return; }
-  const e = rec.hist.find(x => x.bAfter === b && !x.gap) || rec.hist.find(x => x.src === 'res' && !x.bAfter); // итог без счёта боёв — к этому досье
+  const rec = loadRec(tag), last = rec.last, dos = rec.dos;
+  // тот же снимок досье, что уже видели, — повтор (в бою и после него игра шлёт прежний): оценку боя, что новее, не перебивает
+  const seen = dos && dos.b === b && dos.A === A && dos.P === P;
+  if (seen || (last && last.exact && (b < last.b || (b === last.b && last.A === A && last.P === P)))) {
+    if (!seen) { rec.dos = { b, A, P }; saveRec(rec); }
+    M.rec = rec; return;
+  }
+  // новый снимок, а у нас боёв больше и всё оценка — счёт разошёлся (итог пришёл раньше конца боя): досье — правда, своя цепочка — прочь
+  const broken = last && !last.exact && b < last.b;
+  let e = null;
+  if (broken) { // оценки боя после последней точной точки — из сломанной цепочки: прочь; итоги боёв (реальный средний) — остаются
+    let k = -1; for (let i = rec.hist.length - 1; i >= 0; i--) if (rec.hist[i].exact) { k = i; break; }
+    const n0 = rec.hist.length;
+    rec.hist = rec.hist.filter((x, i) => i <= k || x.src !== 'live');
+    const t = rec.hist[rec.hist.length - 1];
+    if (t && !t.exact && !t.gap && rec.hist.length - 1 > k) e = t;  // самый свежий итог — к этому досье
+    else rec.hist.push({ a: '', t: wall(), C: null, A0: t ? t.A1 : null, A1: A, P0: t && t.P1 != null ? t.P1 : null, P1: MO.floor2(P), exact: true, src: 'dossier', bAfter: b, gap: 0,
+      d: t && t.P1 != null ? Math.round((P - t.P1) * 100) / 100 : null });
+    for (const x of rec.hist) if (x !== e && x.bAfter > b) x.bAfter = -1; // номера боёв из сломанного счёта: ни одно будущее досье к ним не прицепится
+    log(`dossier resync tag=${tag} b=${b} (was ${last.b}) P=${P} (was ${last.P}) dropped=${n0 - rec.hist.length}`);
+  } else e = rec.hist.find(x => x.bAfter === b && !x.gap) || rec.hist.find(x => x.src === 'res' && !x.bAfter); // итог без счёта боёв — к этому досье
   if (e) {
     const est = e.P1;
     e.P1 = MO.floor2(P); e.A1 = A; e.exact = true; e.bAfter = b;
@@ -795,6 +815,7 @@ function dossierRefresh() {
   }
   // время штампа, не наблюдения (4.3): конец этого боя; тот же счёт боёв — прежнее; бой без окна или танк впервые — неизвестно (0: не «сегодня», δ не привязываем)
   rec.last = { b, A, P, exact: true, src: 'dossier', at: e ? e.t || 0 : last && b === last.b ? last.at || 0 : 0 };
+  rec.dos = { b, A, P };
   recInfo(rec, M.hv);
   saveRec(rec); M.rec = rec;
   if (M.after && tagKey(M.after.tag) === tagKey(tag) && e && e.a === M.after.arena) { // точный % — и в чип «за бой», ждёт он итога или уже подтверждён
@@ -828,8 +849,9 @@ function result(raw, rawText) {
     log(`result arena=${r.arena} cd=${r.cd} not-counted bonus=${r.bonus}`);
     return;
   }
-  if (!e) { // боя нет в истории — «до» из итога
-    const A0 = MO.preAvg(r.A1, r.Cf), L0 = rec.last, cont = L0 && Math.abs(L0.A - A0) <= 1.5;
+  if (!e) { // боя нет в истории — «до» из итога (бой ещё не закрыт — «до» = его база)
+    const A0 = MO.preAvg(r.A1, r.Cf), own = bt && bt.arena === r.arena && bt.base && tagKey(bt.tag) === tagKey(tag);
+    const L0 = own ? { A: bt.base.A0, P: bt.base.P0, b: bt.base.b0 } : rec.last, cont = L0 && (own || Math.abs(L0.A - A0) <= 1.5);
     e = { a: r.arena, t: r.at || wall(), map: '', C: r.Cf, A0: Math.round(A0 * 100) / 100, A1: r.A1, P0: cont ? L0.P : null, P1: null, exact: false,
       pint: r.Pint, mk: r.mk, src: 'res', bAfter: cont ? L0.b + 1 : 0, gap: 0, dl: 0 };
     rec.hist.push(e); rec.hist.sort((a, b) => (a.t || 0) - (b.t || 0));
@@ -858,13 +880,13 @@ function result(raw, rawText) {
   saveRec(rec);
   log(`result arena=${r.arena} cd=${r.cd} Cf=${r.Cf} A1=${r.A1} Pint=${r.Pint} marks=${r.mkP}/${r.mkV == null ? '-' : r.mkV} dA=${isFinite(dA) ? dA : '-'}`);
   if (tagKey(M.hgTag) === tagKey(tag)) M.rec = rec;
-  if (bt && !bt.done && tagKey(bt.tag) === tagKey(tag)) { bt.rec = rec; btSetup(); render('quiet'); return; } // уже в бою — тихо переякорим
+  if (bt && !bt.done && tagKey(bt.tag) === tagKey(tag) && bt.arena !== r.arena) { bt.rec = rec; btSetup(); render('quiet'); return; } // уже в следующем бою — тихо переякорим
   const m1 = MO.marksOf(rec, P1).n, P0 = e.P0 != null ? e.P0 : M.after && M.after.P0;
   const conf = { tag, arena: r.arena, at: wall(), state: 'confirmed', dP: P0 != null ? Math.round((P1 - P0) * 100) / 100 : 0, P0, up: m1 > m0, mk: m1, m0 };
   if (shownHere) {
     if (M.after && M.after.arena === r.arena || wasLive) { M.after = conf; render('confirm'); }
     else render('quiet');
-  } else if (((bt && bt.done && bt.arena === r.arena) || (M.after && M.after.arena === r.arena)) && (M.gstate !== 'hangar' || tagKey(M.hgTag) === tagKey(tag))) {
+  } else if (((bt && bt.arena === r.arena) || (M.after && M.after.arena === r.arena)) && (M.gstate !== 'hangar' || tagKey(M.hgTag) === tagKey(tag))) {
     // итог пришёл раньше ангара (или карточка ангара ещё не встала): флаг сразу «подтверждён», праздник — в конце входа (hgEnter)
     M.after = Object.assign(conf, { fx: true });
     if (bt && bt.arena === r.arena) bt.afterSet = true;
