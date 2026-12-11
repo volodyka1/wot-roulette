@@ -395,6 +395,7 @@ const DEMO_EPOCH = Date.UTC(2026, 10, 26, 17, 0, 0); // часы примера
 const wall = () => (DEMO ? DEMO_EPOCH + CLK.now() : Date.now());
 const KP = () => 'mk:v1:' + M.pid + ':';
 const AFTER_MS = 15 * 60000;
+const LAG_MS = 30 * 60000;                          // досье может не учитывать бой не дольше этого
 
 function newRec(tag) { return { tag, cd: 0, name: '', short: '', lvl: 0, cls: '', marks: { n: 0, src: '', at: 0 }, marksApi: { v: null, at: 0 }, last: null, hist: [], res: [] }; }
 function loadRec(tag) {
@@ -611,7 +612,7 @@ function btRefresh() {
   if (pr && typeof pr === 'object' && pr.tag) b.period = String(pr.tag);
   const fresh = wall() - b.at < 20000;                // «мёртв» в отсчёте — хвост прошлого боя
   if (S.get('battle.isAlive') === false && b.alive && (!fresh || b.hit)) { b.alive = false; b.deadAt = wall(); }
-  b.counted = !M.replay && (b.mode ? MO.counts(b.mode, b.level || 10) : !(b.level > 0 && b.level < 5));
+  b.counted = !M.replay && !b.ncRes && (b.mode ? MO.counts(b.mode, b.level || 10) : !(b.level > 0 && b.level < 5)); // итог сказал «вне зачёта» — так и есть
   if (!b.logged && b.tag && b.mode) {
     b.logged = true;
     const B = b.base;
@@ -778,6 +779,30 @@ function prepareTank(tag) {
   if (lvl > 0 && lvl < 5) return;                     // ниже V — ни сети, ни колец
   ensureCurve(tag, false).then(() => apiMarks(tag));
 }
+// бои после точной точки — заново от неё: итог держит свой реальный средний, оценка боя — проекция; rec.last — последний из них
+function reproject(rec, xs, A, P) {
+  const cv = CURVES.get(tagKey(rec.tag)) || null;
+  let kn = cv ? cv.kn : null, d = 0;
+  if (kn) { // кривая — как в бою: под подозрением (|δ| > 1,5) — через свою точку
+    const dl = MO.delta(kn, A, P, true, cv.src);
+    if (dl.est) { const f = MO.fitEst([[A, P]]); kn = f ? f.kn : null; } else d = dl.d;
+  }
+  let pa = A, pp = P;
+  for (const x of xs) {
+    const oa = x.A0, op = x.P0;
+    x.A0 = pa; x.P0 = pp;
+    if (x.src === 'live') {
+      if (kn && x.C != null) { const p = MO.project(kn, pa, pp, x.C, d); x.A1 = Math.round(p.A1r * 100) / 100; x.P1 = p.show; }
+      else { // кривой ещё нет — сдвигаем оценку вместе с базой
+        if (x.A1 != null && oa != null) x.A1 = Math.round((x.A1 + (pa - oa) * (1 - MO.K)) * 100) / 100;
+        if (x.P1 != null && op != null) x.P1 = MO.floor2(x.P1 + (pp - op));
+      }
+    }
+    if (x.A1 != null) pa = x.A1;
+    if (x.P1 != null) pp = x.P1;
+  }
+  if (xs.length && rec.last && !rec.last.exact) Object.assign(rec.last, { A: pa, P: pp });
+}
 // досье (5.7): точный %; пропуск — серая точка
 function dossierRefresh() {
   const dc = M.dc, tag = M.hgTag, lvl = +(M.hv && M.hv.level) || 0;
@@ -791,17 +816,33 @@ function dossierRefresh() {
     if (!seen) { rec.dos = { b, A, P }; saveRec(rec); }
     M.rec = rec; return;
   }
-  // новый снимок, а у нас боёв больше и всё оценка — счёт разошёлся (итог пришёл раньше конца боя): досье — правда, своя цепочка — прочь
-  const broken = last && !last.exact && b < last.b;
   let e = null;
-  if (broken) { // оценки боя после последней точной точки — из сломанной цепочки: прочь; итоги боёв (реальный средний) — остаются
+  if (last && !last.exact && b < last.b) {
+    // досье отстаёт от нашей оценки: либо игра ещё не учла последние бои (норма сразу после боя и при боях подряд),
+    // либо наш счёт боёв ушёл вперёд (старые записи, сломанные двойным счётом)
     let k = -1; for (let i = rec.hist.length - 1; i >= 0; i--) if (rec.hist[i].exact) { k = i; break; }
+    const pend = rec.hist.slice(k + 1).filter(x => x.a && (x.src === 'live' || x.src === 'res'));
+    const lag = last.b - b, tail = pend.slice(-lag);
+    // последние lag боёв идут подряд сразу за досье и сыграны недавно (итог боя игра учитывает за минуты) — игра их ещё не учла: ждём
+    if (tail.length === lag && tail.every((x, i) => x.bAfter === b + 1 + i && wall() - (x.t || 0) < LAG_MS)) {
+      const i0 = pend.length - lag - 1, x = i0 >= 0 ? pend[i0] : null;   // последний бой, который досье уже включает
+      if (x && x.src === 'res' && x.bAfter === b && x.A1 != null && Math.abs(x.A1 - A) <= 1) { // его итог сходится со средним досье — точка точная, дальше — от неё
+        const est = x.P1;
+        Object.assign(x, { P1: MO.floor2(P), A1: A, exact: true });
+        if (est != null) rec.res.push({ dA: 0, dP: Math.round((P - est) * 100) / 100, src: x.src });
+        reproject(rec, pend.slice(i0 + 1), A, P);
+      }
+      rec.dos = { b, A, P }; saveRec(rec); M.rec = rec;
+      log(`dossier lag tag=${tag} b=${b} (ours ${last.b}, pending ${pend.length})${x && x.exact ? ' anchored' : ''}`);
+      return;
+    }
+    // счёт разошёлся: досье — правда; оценки боя после последней точной точки — прочь; итоги боёв (реальный средний) — остаются
     const n0 = rec.hist.length;
     rec.hist = rec.hist.filter((x, i) => i <= k || x.src !== 'live');
     const t = rec.hist[rec.hist.length - 1];
-    if (t && !t.exact && !t.gap && rec.hist.length - 1 > k) e = t;  // самый свежий итог — к этому досье
-    else rec.hist.push({ a: '', t: wall(), C: null, A0: t ? t.A1 : null, A1: A, P0: t && t.P1 != null ? t.P1 : null, P1: MO.floor2(P), exact: true, src: 'dossier', bAfter: b, gap: 0,
-      d: t && t.P1 != null ? Math.round((P - t.P1) * 100) / 100 : null });
+    if (t && !t.exact && !t.gap && rec.hist.length - 1 > k && t.A1 != null && Math.abs(t.A1 - A) <= 1) e = t;  // самый свежий итог — его средний и есть досье
+    else rec.hist.push({ a: '', t: wall(), C: null, A0: t ? t.A1 : null, A1: A, P0: t && t.P1 != null ? t.P1 : null, P1: MO.floor2(P), exact: true, src: 'dossier', bAfter: b,
+      gap: 0, d: t && t.P1 != null ? Math.round((P - t.P1) * 100) / 100 : null });
     for (const x of rec.hist) if (x !== e && x.bAfter > b) x.bAfter = -1; // номера боёв из сломанного счёта: ни одно будущее досье к ним не прицепится
     log(`dossier resync tag=${tag} b=${b} (was ${last.b}) P=${P} (was ${last.P}) dropped=${n0 - rec.hist.length}`);
   } else e = rec.hist.find(x => x.bAfter === b && !x.gap) || rec.hist.find(x => x.src === 'res' && !x.bAfter); // итог без счёта боёв — к этому досье
@@ -844,13 +885,21 @@ function result(raw, rawText) {
   const shownHere = M.gstate === 'hangar' && tagKey(M.hgTag) === tagKey(tag) && CARD && CARD.view === 'hg';
   const lvl = (bt && bt.arena === r.arena && bt.level) || +rec.lvl || 0;
   if (!r.counted || (lvl > 0 && lvl < 5)) { // вне зачёта (ниже V — тоже, даже если средний пришёл) — запись прочь
-    if (e) { rec.hist = rec.hist.filter(x => x !== e); saveRec(rec); }
+    if (e) {
+      rec.hist = rec.hist.filter(x => x !== e);
+      if (rec.last && !rec.last.exact && e.bAfter && rec.last.b === e.bAfter) // оценку этого боя — назад: досье до боя (если оно и есть) или база боя
+        rec.last = rec.dos && rec.dos.b === e.bAfter - 1 ? { b: rec.dos.b, A: rec.dos.A, P: rec.dos.P, exact: true, src: 'dossier', at: 0 }
+          : e.P0 != null && e.A0 != null ? { b: e.bAfter - 1, A: e.A0, P: e.P0, exact: false, src: 'live', at: 0 } : rec.last;
+      saveRec(rec);
+    }
+    if (bt && bt.arena === r.arena) { bt.ncRes = true; bt.counted = false; } // итог раньше конца боя — endBattle этот бой не запишет
+    else if (bt && !bt.done && tagKey(bt.tag) === tagKey(tag)) { bt.rec = rec; btSetup(); }   // уже в следующем бою — база без этого боя
     if (M.after && M.after.arena === r.arena) { M.after = null; if (shownHere) { M.rec = rec; render('quiet'); } }
     log(`result arena=${r.arena} cd=${r.cd} not-counted bonus=${r.bonus}`);
     return;
   }
   if (!e) { // боя нет в истории — «до» из итога (бой ещё не закрыт — «до» = его база)
-    const A0 = MO.preAvg(r.A1, r.Cf), own = bt && bt.arena === r.arena && bt.base && tagKey(bt.tag) === tagKey(tag);
+    const A0 = MO.preAvg(r.A1, r.Cf), own = bt && !bt.done && bt.arena === r.arena && bt.base && tagKey(bt.tag) === tagKey(tag);
     const L0 = own ? { A: bt.base.A0, P: bt.base.P0, b: bt.base.b0 } : rec.last, cont = L0 && (own || Math.abs(L0.A - A0) <= 1.5);
     e = { a: r.arena, t: r.at || wall(), map: '', C: r.Cf, A0: Math.round(A0 * 100) / 100, A1: r.A1, P0: cont ? L0.P : null, P1: null, exact: false,
       pint: r.Pint, mk: r.mk, src: 'res', bAfter: cont ? L0.b + 1 : 0, gap: 0, dl: 0 };
@@ -2581,8 +2630,10 @@ else if (!TEST && MO) mkConnect();
   const probe = () => fetch(location.pathname + '?_probe=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
     .then(r => (r.ok ? { tag: r.headers.get('etag') || '', lm: Date.parse(r.headers.get('last-modified') || '') } : null))
     .catch(() => null);
+  let want = false;                                   // новая версия есть — перезагрузимся при первой возможности (в ангаре), а не ждём следующей проверки
   const reload = () => {
-    if (S.get('battle.isInBattle') === true) return;
+    want = true;
+    if (S.get('battle.isInBattle') === true || (M.gstate && M.gstate !== 'hangar')) return;
     try {
       const last = +sessionStorage.getItem('mk2Upd') || 0;
       if (Date.now() - last < 600000) return;          // не чаще раза в 10 минут
@@ -2601,7 +2652,8 @@ else if (!TEST && MO) mkConnect();
     if (v.tag !== base) reload();
   });
   check();
-  setInterval(check, 120000);
+  setInterval(check, 60000);
+  setInterval(() => { if (want) reload(); }, 2000);
 })();
 })();
 </script>
