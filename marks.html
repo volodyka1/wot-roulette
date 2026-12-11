@@ -791,6 +791,8 @@ function reproject(rec, xs, A, P) {
   for (const x of xs) {
     const oa = x.A0, op = x.P0;
     x.A0 = pa; x.P0 = pp;
+    if (kn) x.dl = d;
+    if (x.src === 'res' && !x.exact && kn && x.pint != null && x.A1 != null) x.P1 = MO.refineP1({ kn, A1: x.A1, d, Pint: x.pint, P1: x.P1 });
     if (x.src === 'live') {
       if (kn && x.C != null) { const p = MO.project(kn, pa, pp, x.C, d); x.A1 = Math.round(p.A1r * 100) / 100; x.P1 = p.show; }
       else { // кривой ещё нет — сдвигаем оценку вместе с базой
@@ -811,8 +813,8 @@ function dossierRefresh() {
   if (!isFinite(b) || !isFinite(A) || !isFinite(P)) return;
   const rec = loadRec(tag), last = rec.last, dos = rec.dos;
   // тот же снимок досье, что уже видели, — повтор (в бою и после него игра шлёт прежний): оценку боя, что новее, не перебивает
-  const seen = dos && dos.b === b && dos.A === A && dos.P === P;
-  if (seen || (last && last.exact && (b < last.b || (b === last.b && last.A === A && last.P === P)))) {
+  const seen = dos && dos.b === b && dos.A === A && dos.P === P, ahead = last && !last.exact && b < last.b;
+  if ((seen && !ahead) || (last && last.exact && (b < last.b || (b === last.b && last.A === A && last.P === P)))) {
     if (!seen) { rec.dos = { b, A, P }; saveRec(rec); }
     M.rec = rec; return;
   }
@@ -822,23 +824,25 @@ function dossierRefresh() {
     // либо наш счёт боёв ушёл вперёд (старые записи, сломанные двойным счётом)
     let k = -1; for (let i = rec.hist.length - 1; i >= 0; i--) if (rec.hist[i].exact) { k = i; break; }
     const pend = rec.hist.slice(k + 1).filter(x => x.a && (x.src === 'live' || x.src === 'res'));
-    const lag = last.b - b, tail = pend.slice(-lag);
+    // бои после досье — по номерам (порядок по времени ненадёжен: часы сервера и компьютера расходятся)
+    const lag = last.b - b, tail = [];
+    for (let n = b + 1; n <= last.b; n++) { const y = rec.hist.find(z => z.bAfter === n && z.a && !z.exact && (z.src === 'live' || z.src === 'res')); if (y) tail.push(y); }
     // последние lag боёв идут подряд сразу за досье и сыграны недавно (итог боя игра учитывает за минуты) — игра их ещё не учла: ждём
-    if (tail.length === lag && tail.every((x, i) => x.bAfter === b + 1 + i && wall() - (x.t || 0) < LAG_MS)) {
-      const i0 = pend.length - lag - 1, x = i0 >= 0 ? pend[i0] : null;   // последний бой, который досье уже включает
-      if (x && x.src === 'res' && x.bAfter === b && x.A1 != null && Math.abs(x.A1 - A) <= 1) { // его итог сходится со средним досье — точка точная, дальше — от неё
+    if (tail.length === lag && tail.every(y => wall() - (y.t || 0) < LAG_MS)) {
+      const x = rec.hist.find(z => z.bAfter === b && z.src === 'res' && !z.exact);   // последний бой, который досье уже включает
+      if (x && x.A1 != null && Math.abs(x.A1 - A) <= 1) { // его итог сходится со средним досье — точка точная, дальше — от неё
         const est = x.P1;
         Object.assign(x, { P1: MO.floor2(P), A1: A, exact: true });
         if (est != null) rec.res.push({ dA: 0, dP: Math.round((P - est) * 100) / 100, src: x.src });
-        reproject(rec, pend.slice(i0 + 1), A, P);
+        reproject(rec, tail, A, P);
       }
       rec.dos = { b, A, P }; saveRec(rec); M.rec = rec;
-      log(`dossier lag tag=${tag} b=${b} (ours ${last.b}, pending ${pend.length})${x && x.exact ? ' anchored' : ''}`);
+      if (!seen) log(`dossier lag tag=${tag} b=${b} (ours ${last.b}, pending ${pend.length})${x && x.exact ? ' anchored' : ''}`);
       return;
     }
     // счёт разошёлся: досье — правда; оценки боя после последней точной точки — прочь; итоги боёв (реальный средний) — остаются
     const n0 = rec.hist.length;
-    rec.hist = rec.hist.filter((x, i) => i <= k || x.src !== 'live');
+    rec.hist = rec.hist.filter((x, i) => x.src !== 'live' || x.exact || (i <= k && !(x.bAfter > b)));
     const t = rec.hist[rec.hist.length - 1];
     if (t && !t.exact && !t.gap && rec.hist.length - 1 > k && t.A1 != null && Math.abs(t.A1 - A) <= 1) e = t;  // самый свежий итог — его средний и есть досье
     else rec.hist.push({ a: '', t: wall(), C: null, A0: t ? t.A1 : null, A1: A, P0: t && t.P1 != null ? t.P1 : null, P1: MO.floor2(P), exact: true, src: 'dossier', bAfter: b,
@@ -886,8 +890,14 @@ function result(raw, rawText) {
   const lvl = (bt && bt.arena === r.arena && bt.level) || +rec.lvl || 0;
   if (!r.counted || (lvl > 0 && lvl < 5)) { // вне зачёта (ниже V — тоже, даже если средний пришёл) — запись прочь
     if (e) {
+      const ix = rec.hist.indexOf(e);
       rec.hist = rec.hist.filter(x => x !== e);
-      if (rec.last && !rec.last.exact && e.bAfter && rec.last.b === e.bAfter) // оценку этого боя — назад: досье до боя (если оно и есть) или база боя
+      const later = e.bAfter > 0 ? rec.hist.slice(ix).filter(x => !x.exact && x.bAfter > e.bAfter) : [];
+      if (later.length) { // бои после него посчитаны от него: номер назад, проценты — от его базы
+        for (const x of later) x.bAfter -= 1;
+        if (rec.last && !rec.last.exact && rec.last.b > e.bAfter) rec.last.b -= 1;
+        if (e.A0 != null && e.P0 != null) reproject(rec, later, e.A0, e.P0);
+      } else if (rec.last && !rec.last.exact && e.bAfter && rec.last.b === e.bAfter) // оценку этого боя — назад: досье до боя (если оно и есть) или база боя
         rec.last = rec.dos && rec.dos.b === e.bAfter - 1 ? { b: rec.dos.b, A: rec.dos.A, P: rec.dos.P, exact: true, src: 'dossier', at: 0 }
           : e.P0 != null && e.A0 != null ? { b: e.bAfter - 1, A: e.A0, P: e.P0, exact: false, src: 'live', at: 0 } : rec.last;
       saveRec(rec);
@@ -2634,6 +2644,7 @@ else if (!TEST && MO) mkConnect();
   const reload = () => {
     want = true;
     if (S.get('battle.isInBattle') === true || (M.gstate && M.gstate !== 'hangar')) return;
+    if ((M.after && wall() - (M.after.at || 0) < 30000) || (bt && bt.done && wall() - (bt.endAt || 0) < 45000)) return; // итог боя и праздник отметки — досмотреть
     try {
       const last = +sessionStorage.getItem('mk2Upd') || 0;
       if (Date.now() - last < 600000) return;          // не чаще раза в 10 минут
